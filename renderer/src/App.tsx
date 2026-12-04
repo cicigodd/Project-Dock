@@ -176,9 +176,9 @@ const DockInner: React.FC = () => {
     <div className="dock-app">
       <header className="app-header">
         <div className="app-header-inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, whiteSpace: 'nowrap' }}>
             <BrandLogo size={34} />
-            <div>
+            <div style={{ whiteSpace: 'nowrap' }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, lineHeight: 1.15 }}>
                 <span style={{ fontWeight: 800, fontSize: 16, color: 'var(--text-primary)', letterSpacing: -0.3 }}>
                   Project Dock
