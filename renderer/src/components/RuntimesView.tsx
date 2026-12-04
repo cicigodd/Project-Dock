@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Input, Popconfirm, Progress, Select } from 'antd';
 import { Download, Trash2, XCircle, HardDrive, RefreshCw } from 'lucide-react';
 import {
   Badge,
   Button,
+  Input,
   MagneticPills,
+  Popconfirm,
+  Progress,
   SectionHeader,
+  Select,
   TitaniumCard
-} from '../ui';
+} from '@cicig/vela-ui';
 import { api } from '../api';
 import type { DockSettings, RuntimeOverview, RuntimeTask, RuntimeType } from '../types';
 
@@ -86,9 +89,10 @@ export const RuntimesView: React.FC<Props> = ({
           rightSlot={
             <div className="dock-row">
               <Select
+                size="sm"
                 style={{ width: 150 }}
                 value={settings?.mirrorMode || 'china'}
-                onChange={(v) => onUpdateSettings({ mirrorMode: v })}
+                onChange={(v) => onUpdateSettings({ mirrorMode: v as DockSettings['mirrorMode'] })}
                 options={[
                   { value: 'china', label: '国内镜像加速' },
                   { value: 'official', label: '官方直连源' },
@@ -104,9 +108,9 @@ export const RuntimesView: React.FC<Props> = ({
 
         <div className="dock-between" style={{ paddingTop: 4 }}>
           <div className="dock-row">
-            <HardDrive size={15} style={{ color: 'var(--text-secondary)' }} />
-            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>环境存放目录：</span>
-            <span className="dock-mono" style={{ fontSize: 12, color: 'var(--text-primary)' }}>
+            <HardDrive size={15} style={{ color: 'var(--vela-text-secondary)' }} />
+            <span style={{ fontSize: 12.5, color: 'var(--vela-text-secondary)' }}>环境存放目录：</span>
+            <span className="dock-mono" style={{ fontSize: 12, color: 'var(--vela-text)' }}>
               {runtimes?.runtimesDir || '...'}
             </span>
             <Badge tone="neutral">
@@ -116,9 +120,10 @@ export const RuntimesView: React.FC<Props> = ({
 
           <div className="dock-row">
             <Select
+              size="sm"
               style={{ width: 118 }}
               value={customType}
-              onChange={(v) => setCustomType(v)}
+              onChange={(v) => setCustomType(v as RuntimeType)}
               options={[
                 { value: 'node', label: 'Node.js' },
                 { value: 'python', label: 'Python' },
@@ -128,7 +133,8 @@ export const RuntimesView: React.FC<Props> = ({
               ]}
             />
             <Input
-              className="dock-mono"
+              mono
+              size="sm"
               style={{ width: 185 }}
               placeholder="输入版本号如 20.16.0"
               value={customVer}
@@ -154,7 +160,7 @@ export const RuntimesView: React.FC<Props> = ({
         options={tabOptions}
         value={activeType}
         onChange={setActiveType}
-        variant="white-pill"
+        variant="dark-pill"
         size="sm"
         ariaLabel="运行环境分类"
       />
@@ -164,10 +170,10 @@ export const RuntimesView: React.FC<Props> = ({
           <TitaniumCard key={grp.type} staggerIndex={gIdx} style={{ padding: '18px 20px' }}>
             <div style={{ marginBottom: 14 }}>
               <div className="dock-row">
-                <strong style={{ fontSize: 16, color: 'var(--text-primary)' }}>{grp.label}</strong>
+                <strong style={{ fontSize: 16, color: 'var(--vela-text)' }}>{grp.label}</strong>
                 <Badge tone="neutral">{grp.category}</Badge>
               </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>{grp.description}</div>
+              <div style={{ fontSize: 12.5, color: 'var(--vela-text-secondary)', marginTop: 4 }}>{grp.description}</div>
             </div>
 
             <div className="dock-runtime-grid">
@@ -179,31 +185,30 @@ export const RuntimesView: React.FC<Props> = ({
                   <div key={ver.key} className="dock-runtime-tile">
                     <div className="dock-between">
                       <div className="dock-row" style={{ gap: 6 }}>
-                        <strong className="dock-mono" style={{ fontSize: 15.5, color: 'var(--text-primary)' }}>
+                        <strong className="dock-mono" style={{ fontSize: 15.5, color: 'var(--vela-text)' }}>
                           {ver.version}
                         </strong>
-                        <Badge tone={ver.recommended ? 'info' : 'neutral'}>{ver.tag}</Badge>
+                        <Badge tone={ver.recommended ? 'ink' : 'neutral'}>{ver.tag}</Badge>
                       </div>
                       {ver.installed ? (
-                        <Badge tone="down">已安装 · {formatBytes(ver.sizeBytes)}</Badge>
+                        <Badge tone="success">已安装 · {formatBytes(ver.sizeBytes)}</Badge>
                       ) : (
                         <Badge tone="neutral">未安装</Badge>
                       )}
                     </div>
 
                     {active && task && (
-                      <div>
-                        <Progress percent={task.percent || 5} size="small" status="active" />
-                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{task.message}</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <Progress percent={task.percent || 5} label={task.message} />
                       </div>
                     )}
 
                     {task?.status === 'failed' && task.error && (
-                      <div style={{ color: 'var(--tone-up)', fontSize: 11.5 }}>{task.error}</div>
+                      <div style={{ color: 'var(--vela-danger)', fontSize: 11.5 }}>{task.error}</div>
                     )}
 
                     <div className="dock-between" style={{ marginTop: 'auto' }}>
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      <span style={{ fontSize: 12, color: 'var(--vela-text-muted)' }}>
                         {ver.usedBy.length > 0 ? `被 ${ver.usedBy.length} 个服务引用` : '暂未被引用'}
                       </span>
                       {active ? (
@@ -213,7 +218,7 @@ export const RuntimesView: React.FC<Props> = ({
                       ) : ver.installed ? (
                         <Popconfirm
                           title={`卸载隔离环境 ${grp.label} ${ver.version}？`}
-                          okText="确认卸载"
+                          confirmText="确认卸载"
                           cancelText="取消"
                           onConfirm={() => handleUninstall(grp.type, ver.version)}
                         >

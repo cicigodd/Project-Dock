@@ -1,19 +1,11 @@
-/* Project Dock layout & domain styles layered cleanly on Titanium VELA UI tokens */
+/* Project Dock domain styles layered cleanly on @cicig/vela-ui tokens */
 
-.dock-app {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-}
-
-.dock-main {
-  flex: 1;
-  width: 100%;
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 22px 24px 36px;
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--vela-bg);
+  color: var(--vela-text);
 }
 
 .dock-bento-kpi {
@@ -45,7 +37,7 @@
 }
 
 .dock-mono {
-  font-family: 'Cascadia Code', Consolas, ui-monospace, SFMono-Regular, monospace;
+  font-family: var(--vela-mono);
 }
 
 .dock-port-pill {
@@ -53,13 +45,13 @@
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--tone-down-bg);
-  color: var(--tone-down);
-  border: 1px solid var(--tone-down-border);
+  border-radius: var(--vela-radius-pill);
+  background: var(--vela-success-bg);
+  color: var(--vela-success);
+  border: 1px solid var(--vela-success-border);
   font-size: 12px;
   font-weight: 700;
-  font-family: 'Cascadia Code', Consolas, ui-monospace, monospace;
+  font-family: var(--vela-mono);
   cursor: pointer;
   transition: transform 0.14s ease, filter 0.14s ease;
 }
@@ -72,7 +64,7 @@
 .dock-services-panel {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--vela-border);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -85,19 +77,19 @@
   gap: 12px;
   flex-wrap: wrap;
   padding: 10px 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--vela-radius-md);
+  background: var(--vela-surface-subtle);
+  border: 1px solid var(--vela-border);
 }
 
 .dock-code-block {
   margin: 0;
   padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  font-family: 'Cascadia Code', Consolas, ui-monospace, monospace;
+  border-radius: var(--vela-radius-md);
+  background: var(--vela-surface-subtle);
+  border: 1px solid var(--vela-border);
+  color: var(--vela-text);
+  font-family: var(--vela-mono);
   font-size: 12px;
   line-height: 1.55;
   overflow-x: auto;
@@ -111,54 +103,27 @@
 
 .dock-runtime-tile {
   padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--vela-radius-md);
+  background: var(--vela-surface-subtle);
+  border: 1px solid var(--vela-border);
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-/* Floating collapsible live log console */
-.dock-log-drawer {
-  position: fixed;
-  left: 16px;
-  right: 16px;
-  bottom: 14px;
-  height: 280px;
-  z-index: 45;
-  border-radius: var(--radius-lg);
-  background: var(--surface-card);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-card-hover);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  backdrop-filter: blur(18px);
-}
-
-.dock-log-head {
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .dock-log-body {
   flex: 1;
   overflow-y: auto;
-  padding: 10px 14px;
-  background: #0a0f18;
-  color: #dbeafe;
-  font-family: 'Cascadia Code', Consolas, ui-monospace, monospace;
+  padding: 12px 14px;
+  background: #0a0c10;
+  color: #e4e4e7;
+  font-family: var(--vela-mono);
   font-size: 12px;
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-all;
+  border-radius: var(--vela-radius-md);
+  border: 1px solid var(--vela-border);
 }
 
 .dock-log-err {
@@ -166,7 +131,7 @@
 }
 
 .dock-log-meta {
-  color: #64748b;
+  color: #71717a;
   margin-right: 8px;
   user-select: none;
 }
@@ -192,36 +157,5 @@
 .dock-field-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary);
-}
-
-/* Crisp high-contrast Ant Design Switch in both Daylight Light and Obsidian Dark */
-.ant-switch {
-  flex-shrink: 0;
-  background: rgba(100, 116, 139, 0.36) !important;
-  border: 1px solid var(--border-strong);
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.14);
-}
-
-:root[data-theme='dark'] .ant-switch {
-  background: rgba(148, 163, 184, 0.28) !important;
-  border-color: rgba(148, 163, 184, 0.35);
-}
-
-.ant-switch:hover:not(.ant-switch-disabled) {
-  background: rgba(100, 116, 139, 0.48) !important;
-}
-
-.ant-switch.ant-switch-checked {
-  background: #10b981 !important;
-  border-color: #059669 !important;
-}
-
-.ant-switch.ant-switch-checked:hover:not(.ant-switch-disabled) {
-  background: #059669 !important;
-}
-
-.ant-switch .ant-switch-handle::before {
-  background-color: #ffffff !important;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32) !important;
+  color: var(--vela-text-secondary);
 }

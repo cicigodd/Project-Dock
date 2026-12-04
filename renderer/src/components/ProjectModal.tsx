@@ -1,7 +1,16 @@
 import React, { useState } from 'react';
-import { Alert, Input, InputNumber, Modal, Select, Switch } from 'antd';
 import { FolderOpen, Sparkles, Plus, Trash2, Download } from 'lucide-react';
-import { Badge, Button, MagneticPills, TitaniumCard } from '../ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Input,
+  MagneticPills,
+  Modal,
+  Select,
+  Switch,
+  TitaniumCard
+} from '@cicig/vela-ui';
 import { api, pickFolder } from '../api';
 import type { ProjectItem, RuntimeOverview, RuntimeType, ServiceConfig } from '../types';
 
@@ -180,8 +189,9 @@ export const ProjectModal: React.FC<Props> = ({
     <Modal
       open
       width={860}
+      maximizable
       title={initialProject ? `编辑项目 · ${initialProject.name}` : '导入 / 新建项目'}
-      onCancel={onClose}
+      onClose={onClose}
       footer={
         <div className="dock-row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="soft" onClick={onClose}>取消</Button>
@@ -190,9 +200,8 @@ export const ProjectModal: React.FC<Props> = ({
           </Button>
         </div>
       }
-      styles={{ body: { maxHeight: '72vh', overflowY: 'auto', paddingRight: 6 } }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!initialProject && (
           <div className="dock-between">
             <MagneticPills
@@ -202,7 +211,7 @@ export const ProjectModal: React.FC<Props> = ({
               ]}
               value={form.deployMode || 'managed'}
               onChange={(v) => setForm({ ...form, deployMode: v as 'managed' | 'linked' })}
-              variant="white-pill"
+              variant="dark-pill"
               size="sm"
               ariaLabel="选择部署模式"
             />
@@ -211,9 +220,8 @@ export const ProjectModal: React.FC<Props> = ({
 
         {isManaged && !initialProject && (
           <Alert
-            type="info"
-            showIcon
-            message="独立部署模式：母座会把你选中的打包产物（dist / .jar / .exe / 应用包）复制到母座专属 apps 目录中运行"
+            tone="info"
+            title="独立部署模式：母座会把你选中的打包产物（dist / .jar / .exe / 应用包）复制到母座专属 apps 目录中运行"
             description="你之后在源码目录改代码、切分支甚至删掉源码，都不会影响母座里正在运行的稳定版本；需要升级时点卡片上的「更新部署」即可。"
           />
         )}
@@ -226,8 +234,8 @@ export const ProjectModal: React.FC<Props> = ({
           </span>
           <div className="dock-row">
             <Input
+              mono
               style={{ flex: 1 }}
-              className="dock-mono"
               placeholder="例如 D:\builds\my-shop 或 D:\code\my-shop"
               value={isManaged && !initialProject ? (form.sourceDir || form.rootDir) : form.rootDir}
               onChange={(e) => {
@@ -251,28 +259,33 @@ export const ProjectModal: React.FC<Props> = ({
             </Button>
           </div>
           {isManaged && !initialProject && (
-            <div className="dock-row" style={{ marginTop: 6 }}>
-              <Switch size="small" checked={buildFromSource} onChange={setBuildFromSource} />
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                部署前先在源目录执行 Build 构建（导入已打包好的 dist / jar 时保持关闭）
-              </span>
-              <Switch size="small" checked={installDepsAfterDeploy} onChange={setInstallDepsAfterDeploy} />
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>部署后在母座目录自动装依赖</span>
+            <div className="dock-row" style={{ marginTop: 6, gap: 16 }}>
+              <Switch
+                size="sm"
+                checked={buildFromSource}
+                onChange={setBuildFromSource}
+                label="部署前先在源目录执行 Build 构建（导入已打包产物保持关闭）"
+              />
+              <Switch
+                size="sm"
+                checked={installDepsAfterDeploy}
+                onChange={setInstallDepsAfterDeploy}
+                label="部署后在母座目录自动装依赖"
+              />
             </div>
           )}
-          {topologyHint && <Alert type="success" showIcon message={topologyHint} style={{ marginTop: 6 }} />}
+          {topologyHint && <Alert tone="success" title={topologyHint} />}
         </div>
 
         {missingRts.length > 0 && (
           <Alert
-            type="warning"
-            showIcon
-            message="检测到项目所需的隔离运行环境尚未下载"
+            tone="warn"
+            title="检测到项目所需的隔离运行环境尚未下载"
             description={
               <div className="dock-between" style={{ marginTop: 6 }}>
                 <div className="dock-row">
                   {missingRts.map((m) => (
-                    <Badge key={m.key} tone={installedSet.has(m.key) ? 'down' : 'warn'}>
+                    <Badge key={m.key} tone={installedSet.has(m.key) ? 'success' : 'warn'}>
                       {m.key} {installedSet.has(m.key) ? '✓ 已安装' : '待下载'}
                     </Badge>
                   ))}
@@ -315,10 +328,11 @@ export const ProjectModal: React.FC<Props> = ({
         </div>
 
         <div className="dock-between">
-          <div className="dock-row">
-            <Switch checked={form.autoStart} onChange={(checked) => setForm({ ...form, autoStart: checked })} />
-            <span style={{ fontSize: 13 }}>随项目母座开机自动启动</span>
-          </div>
+          <Switch
+            checked={form.autoStart}
+            onChange={(checked) => setForm({ ...form, autoStart: checked })}
+            label="随项目母座开机自动启动"
+          />
           <Button
             variant="soft"
             size="sm"
@@ -330,9 +344,9 @@ export const ProjectModal: React.FC<Props> = ({
         </div>
 
         {form.services.map((svc, idx) => (
-          <TitaniumCard key={idx} style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <TitaniumCard key={idx} variant="recessed" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="dock-between">
-              <strong style={{ color: 'var(--text-primary)' }}>
+              <strong style={{ color: 'var(--vela-text)' }}>
                 服务 #{idx + 1} · {svc.name || svc.id}
               </strong>
               {form.services.length > 1 && (
@@ -354,13 +368,13 @@ export const ProjectModal: React.FC<Props> = ({
               </div>
               <div className="dock-field">
                 <span className="dock-field-label">子目录（相对项目根目录，如 frontend / backend / .）</span>
-                <Input className="dock-mono" value={svc.cwd} onChange={(e) => updateService(idx, { cwd: e.target.value })} />
+                <Input mono value={svc.cwd} onChange={(e) => updateService(idx, { cwd: e.target.value })} />
               </div>
               <div className="dock-field">
                 <span className="dock-field-label">角色</span>
                 <Select
                   value={svc.role}
-                  onChange={(v) => updateService(idx, { role: v })}
+                  onChange={(v) => updateService(idx, { role: v as ServiceConfig['role'] })}
                   options={[
                     { value: 'backend', label: '后端 (Backend)' },
                     { value: 'frontend', label: '前端 (Frontend)' },
@@ -374,7 +388,7 @@ export const ProjectModal: React.FC<Props> = ({
                 <span className="dock-field-label">运行模式</span>
                 <Select
                   value={svc.mode}
-                  onChange={(v) => updateService(idx, { mode: v })}
+                  onChange={(v) => updateService(idx, { mode: v as ServiceConfig['mode'] })}
                   options={[
                     { value: 'process', label: '命令行进程（Dev / API 服务）' },
                     { value: 'static', label: '内置静态前端托管 + /api 反代（类宝塔）' }
@@ -388,7 +402,7 @@ export const ProjectModal: React.FC<Props> = ({
                 <div className="dock-field">
                   <span className="dock-field-label">启动命令</span>
                   <Input
-                    className="dock-mono"
+                    mono
                     value={svc.command}
                     onChange={(e) => updateService(idx, { command: e.target.value })}
                     placeholder="例如 npm run dev / python -m uvicorn main:app --port 8000"
@@ -398,7 +412,7 @@ export const ProjectModal: React.FC<Props> = ({
                   <div className="dock-field">
                     <span className="dock-field-label">依赖安装命令（可选）</span>
                     <Input
-                      className="dock-mono"
+                      mono
                       value={svc.installCommand}
                       onChange={(e) => updateService(idx, { installCommand: e.target.value })}
                       placeholder="npm install / pip install -r requirements.txt"
@@ -407,7 +421,7 @@ export const ProjectModal: React.FC<Props> = ({
                   <div className="dock-field">
                     <span className="dock-field-label">打包构建命令（前端可选）</span>
                     <Input
-                      className="dock-mono"
+                      mono
                       value={svc.buildCommand}
                       onChange={(e) => updateService(idx, { buildCommand: e.target.value })}
                       placeholder="npm run build"
@@ -420,7 +434,7 @@ export const ProjectModal: React.FC<Props> = ({
                 <div className="dock-field">
                   <span className="dock-field-label">静态托管目录（相对服务目录，如 dist / build / .）</span>
                   <Input
-                    className="dock-mono"
+                    mono
                     value={svc.staticDir}
                     onChange={(e) => updateService(idx, { staticDir: e.target.value })}
                   />
@@ -429,7 +443,7 @@ export const ProjectModal: React.FC<Props> = ({
                   <span className="dock-field-label">反代规则（前缀 -&gt; 目标，如 /api -&gt; service:backend）</span>
                   <div className="dock-row">
                     <Input
-                      className="dock-mono"
+                      mono
                       style={{ width: 96 }}
                       placeholder="/api"
                       value={svc.proxyRules[0]?.prefix || ''}
@@ -443,7 +457,7 @@ export const ProjectModal: React.FC<Props> = ({
                       }}
                     />
                     <Input
-                      className="dock-mono"
+                      mono
                       style={{ flex: 1 }}
                       placeholder="service:backend 或 http://127.0.0.1:8000"
                       value={svc.proxyRules[0]?.target || ''}
@@ -468,7 +482,7 @@ export const ProjectModal: React.FC<Props> = ({
                   const key = `${rt.type}@${rt.version}`;
                   const ok = installedSet.has(key);
                   return (
-                    <Badge key={key} tone={ok ? 'down' : 'warn'}>
+                    <Badge key={key} tone={ok ? 'success' : 'warn'}>
                       {key} {ok ? '✓' : '未下载'}
                       {!ok && (
                         <button
@@ -476,8 +490,8 @@ export const ProjectModal: React.FC<Props> = ({
                           onClick={() => onInstallRuntime(rt.type, rt.version)}
                           style={{
                             border: 'none',
-                            background: 'var(--accent-ink)',
-                            color: 'var(--accent-ink-fg)',
+                            background: 'var(--vela-ink-bg)',
+                            color: 'var(--vela-ink-fg)',
                             borderRadius: 6,
                             padding: '1px 6px',
                             fontSize: 11,
@@ -501,7 +515,7 @@ export const ProjectModal: React.FC<Props> = ({
                 <Select
                   style={{ width: 240 }}
                   placeholder="+ 绑定独立运行环境..."
-                  value={null as any}
+                  value=""
                   options={runtimeSelectOptions}
                   onChange={(val: string) => {
                     const [t, v] = String(val || '').split('@');
@@ -514,12 +528,17 @@ export const ProjectModal: React.FC<Props> = ({
             <div className="dock-form-grid">
               <div className="dock-field">
                 <span className="dock-field-label">预期端口（可选，静态模式留空自动分配）</span>
-                <InputNumber
-                  style={{ width: '100%' }}
+                <Input
+                  mono
+                  type="number"
                   min={1}
                   max={65535}
-                  value={svc.expectedPort}
-                  onChange={(val) => updateService(idx, { expectedPort: val ? Number(val) : null })}
+                  value={svc.expectedPort ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    const n = raw ? Number(raw) : null;
+                    updateService(idx, { expectedPort: n && n >= 1 && n <= 65535 ? n : null });
+                  }}
                   placeholder="例如 5173 / 8000"
                 />
               </div>
@@ -529,7 +548,7 @@ export const ProjectModal: React.FC<Props> = ({
                   <Select
                     style={{ flex: 1 }}
                     value={svc.isolation}
-                    onChange={(v) => updateService(idx, { isolation: v })}
+                    onChange={(v) => updateService(idx, { isolation: v as ServiceConfig['isolation'] })}
                     options={[
                       { value: 'strict', label: '严格隔离（屏蔽宿主机）' },
                       { value: 'hybrid', label: '兼容模式（宿主机兜底）' }

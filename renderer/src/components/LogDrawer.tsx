@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Input, Modal, Select, Switch } from 'antd';
-import { Trash2, Copy, Maximize2, Minimize2, Terminal } from 'lucide-react';
-import { Badge, Button, MagneticPills } from '../ui';
+import { Trash2, Copy, Terminal } from 'lucide-react';
+import { Badge, Button, Input, MagneticPills, Modal, Select, Switch } from '@cicig/vela-ui';
 import type { LogEntry, ProjectItem } from '../types';
 
 interface Props {
@@ -26,7 +25,6 @@ export const LogDrawer: React.FC<Props> = ({
   const [streamFilter, setStreamFilter] = useState<'all' | 'stdout' | 'stderr'>('all');
   const [grep, setGrep] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
-  const [maximized, setMaximized] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const tabOptions = useMemo(() => {
@@ -53,48 +51,37 @@ export const LogDrawer: React.FC<Props> = ({
   return (
     <Modal
       open={Boolean(project)}
-      centered
-      width={maximized ? '94vw' : 980}
-      onCancel={onClose}
-      footer={null}
+      width={980}
+      maximizable
+      onClose={onClose}
       title={
         project ? (
-          <div className="dock-between" style={{ paddingRight: 28 }}>
-            <div className="dock-row">
-              <Terminal size={16} style={{ color: 'var(--text-primary)' }} />
-              <span>实时运行日志 · {project.name}</span>
-              <Badge tone="neutral">{visibleLogs.length} 行</Badge>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              onClick={() => setMaximized((v) => !v)}
-            >
-              {maximized ? '还原窗口' : '放大全屏'}
-            </Button>
+          <div className="dock-row">
+            <Terminal size={16} style={{ color: 'var(--vela-text)' }} />
+            <span>实时运行日志 · {project.name}</span>
+            <Badge tone="neutral">{visibleLogs.length} 行</Badge>
           </div>
-        ) : null
+        ) : undefined
       }
     >
       {project && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, height: '100%' }}>
           <div className="dock-between">
             <MagneticPills
               options={tabOptions}
               value={activeServiceId || '__all__'}
               onChange={(k) => onSelectService(k === '__all__' ? null : k)}
-              variant="white-pill"
+              variant="dark-pill"
               size="sm"
               ariaLabel="切换服务日志"
             />
 
             <div className="dock-row">
               <Select
-                size="small"
+                size="sm"
                 style={{ width: 98 }}
                 value={streamFilter}
-                onChange={(v) => setStreamFilter(v)}
+                onChange={(v) => setStreamFilter(v as 'all' | 'stdout' | 'stderr')}
                 options={[
                   { value: 'all', label: '全部流' },
                   { value: 'stdout', label: 'stdout' },
@@ -102,17 +89,14 @@ export const LogDrawer: React.FC<Props> = ({
                 ]}
               />
               <Input
-                size="small"
+                size="sm"
                 allowClear
                 style={{ width: 185 }}
                 placeholder="搜索日志关键词..."
                 value={grep}
                 onChange={(e) => setGrep(e.target.value)}
               />
-              <div className="dock-row" style={{ gap: 5 }}>
-                <Switch size="small" checked={autoScroll} onChange={setAutoScroll} />
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>自动滚底</span>
-              </div>
+              <Switch size="sm" checked={autoScroll} onChange={setAutoScroll} label="自动滚底" />
               <Button
                 variant="soft"
                 size="sm"
@@ -135,14 +119,10 @@ export const LogDrawer: React.FC<Props> = ({
           <div
             className="dock-log-body"
             ref={bodyRef}
-            style={{
-              height: maximized ? '72vh' : '54vh',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border-subtle)'
-            }}
+            style={{ minHeight: '54vh', maxHeight: '72vh' }}
           >
             {visibleLogs.length === 0 ? (
-              <div style={{ color: '#64748b' }}>暂无日志输出...</div>
+              <div style={{ color: '#71717a' }}>暂无日志输出...</div>
             ) : (
               visibleLogs.map((l, idx) => (
                 <div key={idx} className={l.stream === 'stderr' ? 'dock-log-err' : undefined}>

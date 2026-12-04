@@ -1,7 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Input, Modal, Progress, Select, Switch, Table } from 'antd';
-import { RefreshCw, ExternalLink, Copy, Check, FolderOpen, Shield, Cpu, Download, Upload, ArrowRightLeft } from 'lucide-react';
-import { Badge, Button, MagneticPills, SectionHeader, TitaniumCard } from '../ui';
+import {
+  RefreshCw, ExternalLink, Copy, Check, FolderOpen, Shield, Cpu,
+  Download, Upload, ArrowRightLeft, PanelLeft, AppWindow, PanelTop
+} from 'lucide-react';
+import {
+  Alert,
+  type AppShellLayout,
+  Badge,
+  Button,
+  Checkbox,
+  Input,
+  MagneticPills,
+  Modal,
+  Progress,
+  SectionHeader,
+  Select,
+  Switch,
+  Table,
+  TitaniumCard
+} from '@cicig/vela-ui';
 import { api, openUrl, pickFolder, pickMigrationFile, saveArchiveFile } from '../api';
 import type { DockSettings, McpAuditEntry, McpInfo, MigrationProgress, PortInspectItem, ProjectItem } from '../types';
 
@@ -38,7 +55,8 @@ export const PortsView: React.FC<{ notify: (m: string, err?: boolean) => void }>
           rightSlot={
             <div className="dock-row">
               <Input
-                className="dock-mono"
+                mono
+                size="sm"
                 allowClear
                 style={{ width: 165 }}
                 placeholder="排查端口号..."
@@ -57,36 +75,37 @@ export const PortsView: React.FC<{ notify: (m: string, err?: boolean) => void }>
       <TitaniumCard style={{ padding: 12 }}>
         <Table<PortInspectItem>
           rowKey={(r) => `${r.port}-${r.pid}`}
-          dataSource={items}
-          loading={loading}
-          pagination={{ pageSize: 15, showSizeChanger: false }}
+          data={items}
+          emptyText={loading ? '正在扫描监听端口...' : '未检测到匹配监听端口'}
           columns={[
             {
+              key: 'port',
               title: '端口',
-              dataIndex: 'port',
               width: 110,
-              render: (port: number, r) => (
-                <span className="dock-mono" style={{ fontWeight: 800, color: r.managed ? 'var(--tone-down)' : 'var(--text-primary)' }}>
-                  :{port}
+              render: (r) => (
+                <span className="dock-mono" style={{ fontWeight: 800, color: r.managed ? 'var(--vela-success)' : 'var(--vela-text)' }}>
+                  :{r.port}
                 </span>
               )
             },
-            { title: '监听地址', dataIndex: 'address', width: 140, render: (v) => <span className="dock-mono">{v}</span> },
+            { key: 'address', title: '监听地址', width: 140, render: (r) => <span className="dock-mono">{r.address}</span> },
             {
+              key: 'owner',
               title: '归属',
-              render: (_, r) =>
+              render: (r) =>
                 r.managed ? (
-                  <Badge tone="down" liveDot>母座托管 · {r.projectName} / {r.serviceName}</Badge>
+                  <Badge tone="success" liveDot>母座托管 · {r.projectName} / {r.serviceName}</Badge>
                 ) : (
                   <Badge tone="neutral">外部进程</Badge>
                 )
             },
-            { title: '进程名', dataIndex: 'processName', render: (v) => <span className="dock-mono">{v}</span> },
-            { title: 'PID', dataIndex: 'pid', width: 90, render: (v) => <span className="dock-mono">{v}</span> },
+            { key: 'proc', title: '进程名', render: (r) => <span className="dock-mono">{r.processName}</span> },
+            { key: 'pid', title: 'PID', width: 90, render: (r) => <span className="dock-mono">{r.pid}</span> },
             {
+              key: 'act',
               title: '操作',
               width: 110,
-              render: (_, r) => (
+              render: (r) => (
                 <Button variant="soft" size="sm" icon={<ExternalLink size={12} />} onClick={() => openUrl(r.url)}>
                   访问
                 </Button>
@@ -136,19 +155,19 @@ export const McpView: React.FC<{
 
         <div className="dock-between">
           <div className="dock-row">
-            <Cpu size={17} style={{ color: 'var(--tone-down)' }} />
+            <Cpu size={17} style={{ color: 'var(--vela-success)' }} />
             <span style={{ fontWeight: 600 }}>Streamable HTTP Endpoint：</span>
-            <button className="dock-port-pill" onClick={() => copyText('MCP 地址', mcpInfo?.endpoint || '')}>
+            <button type="button" className="dock-port-pill" onClick={() => copyText('MCP 地址', mcpInfo?.endpoint || '')}>
               {mcpInfo?.endpoint || 'http://127.0.0.1:18080/mcp'}
               <Copy size={11} />
             </button>
           </div>
           <div className="dock-row">
-            <Shield size={15} style={{ color: settings?.mcpAuthEnabled ? 'var(--tone-down)' : 'var(--text-muted)' }} />
-            <span style={{ fontSize: 13 }}>启用 Bearer Token 鉴权</span>
+            <Shield size={15} style={{ color: settings?.mcpAuthEnabled ? 'var(--vela-success)' : 'var(--vela-text-muted)' }} />
             <Switch
               checked={Boolean(settings?.mcpAuthEnabled)}
               onChange={(checked) => onUpdateSettings({ mcpAuthEnabled: checked })}
+              label="启用 Bearer Token 鉴权"
             />
           </div>
         </div>
@@ -157,7 +176,7 @@ export const McpView: React.FC<{
       <div className="dock-form-grid">
         <TitaniumCard style={{ padding: 18 }}>
           <div className="dock-between" style={{ marginBottom: 12 }}>
-            <strong style={{ color: 'var(--text-primary)' }}>方式一：Streamable HTTP 配置（推荐）</strong>
+            <strong style={{ color: 'var(--vela-text)' }}>方式一：Streamable HTTP 配置（推荐）</strong>
             <Button
               variant="primary"
               size="sm"
@@ -172,7 +191,7 @@ export const McpView: React.FC<{
 
         <TitaniumCard style={{ padding: 18 }}>
           <div className="dock-between" style={{ marginBottom: 12 }}>
-            <strong style={{ color: 'var(--text-primary)' }}>方式二：Stdio 桥接配置（兼容旧客户端）</strong>
+            <strong style={{ color: 'var(--vela-text)' }}>方式二：Stdio 桥接配置（兼容旧客户端）</strong>
             <Button
               variant="soft"
               size="sm"
@@ -187,43 +206,43 @@ export const McpView: React.FC<{
       </div>
 
       <TitaniumCard style={{ padding: 18 }}>
-        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 12, color: 'var(--text-primary)' }}>
+        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 12, color: 'var(--vela-text)' }}>
           实时 MCP 工具调用审计（最近 100 条）
         </div>
         <Table<McpAuditEntry>
           rowKey={(r, i) => `${r.ts}-${i}`}
-          dataSource={auditList}
-          pagination={{ pageSize: 10, showSizeChanger: false }}
-          locale={{ emptyText: '暂无智能体调用记录。接入上述配置后，AI 每次操作都会实时显示在这里。' }}
+          data={auditList}
+          emptyText="暂无智能体调用记录。接入上述配置后，AI 每次操作都会实时显示在这里。"
           columns={[
             {
+              key: 'ts',
               title: '时间',
-              dataIndex: 'ts',
               width: 110,
-              render: (v) => <span className="dock-mono">{new Date(v).toLocaleTimeString()}</span>
+              render: (r) => <span className="dock-mono">{new Date(r.ts).toLocaleTimeString()}</span>
             },
             {
+              key: 'tool',
               title: '工具名',
-              dataIndex: 'tool',
               width: 190,
-              render: (v) => <strong className="dock-mono">{v}</strong>
+              render: (r) => <strong className="dock-mono">{r.tool}</strong>
             },
             {
+              key: 'ok',
               title: '结果',
-              dataIndex: 'ok',
               width: 90,
-              render: (ok) => <Badge tone={ok ? 'down' : 'up'}>{ok ? '成功' : '失败'}</Badge>
+              render: (r) => <Badge tone={r.ok ? 'success' : 'danger'}>{r.ok ? '成功' : '失败'}</Badge>
             },
             {
+              key: 'dur',
               title: '耗时',
-              dataIndex: 'durationMs',
               width: 90,
-              render: (v) => <span className="dock-mono">{v}ms</span>
+              render: (r) => <span className="dock-mono">{r.durationMs}ms</span>
             },
             {
+              key: 'args',
               title: '参数 / 错误',
-              render: (_, r) => (
-                <span className="dock-mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+              render: (r) => (
+                <span className="dock-mono" style={{ fontSize: 11.5, color: 'var(--vela-text-secondary)' }}>
                   {r.error || JSON.stringify(r.args)}
                 </span>
               )
@@ -238,16 +257,17 @@ export const McpView: React.FC<{
 export const SettingsView: React.FC<{
   settings: DockSettings | null;
   projects: ProjectItem[];
+  layout: AppShellLayout;
+  onChangeLayout: (next: AppShellLayout) => void;
   migrationProgress: MigrationProgress | null;
   onUpdateSettings: (patch: Partial<DockSettings>) => Promise<void>;
   onRefreshAll: () => Promise<void>;
   notify: (m: string, err?: boolean) => void;
-}> = ({ settings, projects, migrationProgress, onUpdateSettings, onRefreshAll, notify }) => {
+}> = ({ settings, projects, layout, onChangeLayout, migrationProgress, onUpdateSettings, onRefreshAll, notify }) => {
   const [runtimesDir, setRuntimesDir] = useState(settings?.runtimesDir || '');
   const [appsDir, setAppsDir] = useState(settings?.appsDir || '');
   const [port, setPort] = useState(String(settings?.port || 18080));
 
-  // Migration state (supports both Full Project Archive .dockpack.tar.gz and Config JSON)
   const [exportMode, setExportMode] = useState<'full' | 'config'>('full');
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [excludeHeavyDirs, setExcludeHeavyDirs] = useState(true);
@@ -278,6 +298,10 @@ export const SettingsView: React.FC<{
       setPort(String(settings.port));
     }
   }, [settings]);
+
+  const toggleProjectForArchive = (id: string, checked: boolean) => {
+    setSelectedProjectIds((prev) => (checked ? [...new Set([...prev, id])] : prev.filter((x) => x !== id)));
+  };
 
   const handleExportMigration = async () => {
     setExporting(true);
@@ -454,8 +478,22 @@ export const SettingsView: React.FC<{
         <SectionHeader
           eyebrow="PREFERENCES · 系统偏好"
           title="系统设置"
-          subtitle="管理 Windows 开机自启、托盘驻留、隔离运行环境存储路径与镜像加速"
+          subtitle="管理窗口导航布局、Windows 开机自启、托盘驻留、隔离运行环境存储路径与整包迁移"
           marginBottom={0}
+          rightSlot={
+            <MagneticPills
+              value={layout}
+              onChange={onChangeLayout}
+              variant="dark-pill"
+              size="sm"
+              ariaLabel="切换界面导航布局"
+              options={[
+                { key: 'sidebar', label: '左侧菜单', icon: <PanelLeft size={13} /> },
+                { key: 'island', label: '顶部悬浮岛', icon: <AppWindow size={13} /> },
+                { key: 'topbar', label: '经典顶栏', icon: <PanelTop size={13} /> }
+              ]}
+            />
+          }
         />
       </TitaniumCard>
 
@@ -464,15 +502,16 @@ export const SettingsView: React.FC<{
           <div
             key={row.key}
             className="dock-between"
-            style={{ paddingBottom: 14, borderBottom: '1px solid var(--border-subtle)' }}
+            style={{ paddingBottom: 14, borderBottom: '1px solid var(--vela-border)' }}
           >
             <div>
-              <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{row.title}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{row.desc}</div>
+              <div style={{ fontWeight: 700, color: 'var(--vela-text)' }}>{row.title}</div>
+              <div style={{ fontSize: 12, color: 'var(--vela-text-secondary)', marginTop: 2 }}>{row.desc}</div>
             </div>
             <Switch
               checked={Boolean(settings[row.key])}
               onChange={(checked) => onUpdateSettings({ [row.key]: checked })}
+              ariaLabel={row.title}
             />
           </div>
         ))}
@@ -480,7 +519,7 @@ export const SettingsView: React.FC<{
         <div className="dock-field">
           <span className="dock-field-label">托管应用部署目录（母座独立存放已部署项目产物的文件夹，可改到 D 盘）</span>
           <div className="dock-row">
-            <Input className="dock-mono" style={{ flex: 1 }} value={appsDir} onChange={(e) => setAppsDir(e.target.value)} />
+            <Input mono style={{ flex: 1 }} value={appsDir} onChange={(e) => setAppsDir(e.target.value)} />
             <Button
               variant="soft"
               icon={<FolderOpen size={14} />}
@@ -500,7 +539,7 @@ export const SettingsView: React.FC<{
         <div className="dock-field">
           <span className="dock-field-label">隔离运行环境库存储目录（支持改到 D 盘等大容量盘）</span>
           <div className="dock-row">
-            <Input className="dock-mono" style={{ flex: 1 }} value={runtimesDir} onChange={(e) => setRuntimesDir(e.target.value)} />
+            <Input mono style={{ flex: 1 }} value={runtimesDir} onChange={(e) => setRuntimesDir(e.target.value)} />
             <Button
               variant="soft"
               icon={<FolderOpen size={14} />}
@@ -522,7 +561,7 @@ export const SettingsView: React.FC<{
             <span className="dock-field-label">运行环境下载源</span>
             <Select
               value={settings.mirrorMode}
-              onChange={(v) => onUpdateSettings({ mirrorMode: v })}
+              onChange={(v) => onUpdateSettings({ mirrorMode: v as DockSettings['mirrorMode'] })}
               options={[
                 { value: 'china', label: '国内镜像加速' },
                 { value: 'official', label: '官方直连源' },
@@ -533,7 +572,7 @@ export const SettingsView: React.FC<{
           <div className="dock-field">
             <span className="dock-field-label">母座监听端口（重启母座生效）</span>
             <div className="dock-row">
-              <Input className="dock-mono" style={{ flex: 1 }} value={port} onChange={(e) => setPort(e.target.value)} />
+              <Input mono style={{ flex: 1 }} value={port} onChange={(e) => setPort(e.target.value)} />
               <Button
                 variant="soft"
                 onClick={() => {
@@ -554,10 +593,10 @@ export const SettingsView: React.FC<{
         <div className="dock-between">
           <div>
             <div className="dock-row">
-              <ArrowRightLeft size={16} style={{ color: 'var(--text-primary)' }} />
-              <strong style={{ fontSize: 15.5, color: 'var(--text-primary)' }}>跨电脑整包迁移 · 连项目一起搬家</strong>
+              <ArrowRightLeft size={16} style={{ color: 'var(--vela-text)' }} />
+              <strong style={{ fontSize: 15.5, color: 'var(--vela-text)' }}>跨电脑整包迁移 · 连项目一起搬家</strong>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+            <div style={{ fontSize: 12, color: 'var(--vela-text-secondary)', marginTop: 3 }}>
               支持将「全部/指定项目源码 + 编排配置 + 可选独立运行环境」打成一个归档包（.dockpack.tar.gz），到新电脑一键解压还原并自动接管
             </div>
           </div>
@@ -568,62 +607,52 @@ export const SettingsView: React.FC<{
             ]}
             value={exportMode}
             onChange={(v) => setExportMode(v as 'full' | 'config')}
-            variant="white-pill"
+            variant="dark-pill"
             size="sm"
             ariaLabel="切换迁移导出模式"
           />
         </div>
 
         {migrationProgress && (
-          <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
-            <div className="dock-between" style={{ fontSize: 12, marginBottom: 4 }}>
-              <strong>{migrationProgress.message}</strong>
-              <span className="dock-mono">{migrationProgress.percent}%</span>
-            </div>
-            <Progress percent={migrationProgress.percent} size="small" status="active" showInfo={false} />
+          <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--vela-surface-subtle)', border: '1px solid var(--vela-border)' }}>
+            <Progress percent={migrationProgress.percent} label={migrationProgress.message} />
           </div>
         )}
 
         <div className="dock-form-grid">
           <div className="dock-runtime-tile">
-            <strong style={{ color: 'var(--text-primary)' }}>
+            <strong style={{ color: 'var(--vela-text)' }}>
               1. 旧电脑导出（{exportMode === 'full' ? '整包归档 .dockpack.tar.gz' : '轻量配置 .json'}）
             </strong>
 
             {exportMode === 'full' ? (
               <>
-                <Select
-                  mode="multiple"
-                  allowClear
-                  style={{ width: '100%' }}
-                  placeholder={`选择要打包的项目（留空默认打包全部 ${projects.length} 个项目）`}
-                  value={selectedProjectIds}
-                  onChange={setSelectedProjectIds}
-                  options={projects.map((p) => ({ value: p.id, label: `${p.name} (${p.services.length} 服务)` }))}
-                />
-                <div className="dock-row">
-                  <Switch size="small" checked={excludeHeavyDirs} onChange={setExcludeHeavyDirs} />
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>自动跳过 node_modules / .venv / target 等缓存（推荐）</span>
+                <div style={{ fontSize: 12, color: 'var(--vela-text-secondary)' }}>
+                  选择要打包的项目（不勾选默认打包全部 {projects.length} 个项目）：
                 </div>
-                <div className="dock-row">
-                  <Switch size="small" checked={includeGit} onChange={setIncludeGit} />
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>保留项目 .git 仓库记录</span>
-                </div>
-                <div className="dock-row">
-                  <Switch size="small" checked={includeRuntimes} onChange={setIncludeRuntimes} />
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>连同已下载的隔离运行环境一起打包（纯离线搬家，体积较大）</span>
-                </div>
+                {projects.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, maxHeight: 110, overflowY: 'auto', padding: '4px 0' }}>
+                    {projects.map((p) => (
+                      <Checkbox
+                        key={p.id}
+                        checked={selectedProjectIds.includes(p.id)}
+                        onChange={(checked) => toggleProjectForArchive(p.id, checked)}
+                        label={`${p.name} (${p.services.length} 服务)`}
+                      />
+                    ))}
+                  </div>
+                )}
+                <Switch size="sm" checked={excludeHeavyDirs} onChange={setExcludeHeavyDirs} label="自动跳过 node_modules / .venv / target 等缓存（推荐）" />
+                <Switch size="sm" checked={includeGit} onChange={setIncludeGit} label="保留项目 .git 仓库记录" />
+                <Switch size="sm" checked={includeRuntimes} onChange={setIncludeRuntimes} label="连同已下载的隔离运行环境一起打包（纯离线搬家，体积较大）" />
               </>
             ) : (
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              <div style={{ fontSize: 12, color: 'var(--vela-text-secondary)' }}>
                 仅导出项目配置、前后端编排、所需运行环境清单与面板设置，不包含项目源码文件。
               </div>
             )}
 
-            <div className="dock-row">
-              <Switch size="small" checked={includeSecrets} onChange={setIncludeSecrets} />
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>包含敏感环境变量与 MCP Token（默认脱敏）</span>
-            </div>
+            <Switch size="sm" checked={includeSecrets} onChange={setIncludeSecrets} label="包含敏感环境变量与 MCP Token（默认脱敏）" />
 
             <div style={{ marginTop: 'auto', paddingTop: 6 }}>
               <Button variant="primary" size="sm" loading={exporting} icon={<Download size={14} />} onClick={handleExportMigration}>
@@ -633,8 +662,8 @@ export const SettingsView: React.FC<{
           </div>
 
           <div className="dock-runtime-tile">
-            <strong style={{ color: 'var(--text-primary)' }}>2. 新电脑一键解包导入</strong>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            <strong style={{ color: 'var(--vela-text)' }}>2. 新电脑一键解包导入</strong>
+            <div style={{ fontSize: 12, color: 'var(--vela-text-secondary)' }}>
               直接选择旧电脑导出的 <strong>.dockpack.tar.gz 整包</strong>（或 .json 轻包）：
               整包会自动把项目源码解压到你选定的总目录，同时恢复离线运行环境或自动拉取缺失环境。
             </div>
@@ -661,8 +690,9 @@ export const SettingsView: React.FC<{
       <Modal
         open={Boolean((pendingFilePath || pendingBundle) && preview)}
         width={840}
+        maximizable
         title={preview?.archiveMode === 'full' ? '导入整包迁移归档（含项目源码）· 预览与还原' : '导入迁移配置 · 预览与路径映射'}
-        onCancel={closeImportModal}
+        onClose={closeImportModal}
         footer={
           <div className="dock-row" style={{ justifyContent: 'flex-end' }}>
             <Button variant="soft" onClick={closeImportModal}>取消</Button>
@@ -673,21 +703,20 @@ export const SettingsView: React.FC<{
             </Button>
           </div>
         }
-        styles={{ body: { maxHeight: '74vh', overflowY: 'auto' } }}
       >
         {preview && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="dock-row">
-              <Badge tone={preview.archiveMode === 'full' ? 'down' : 'info'}>
+              <Badge tone={preview.archiveMode === 'full' ? 'success' : 'brand'}>
                 {preview.archiveMode === 'full' ? '整包归档（含项目源码）' : '纯配置迁移'}
               </Badge>
-              <Badge tone="info">共 {preview.projectsCount} 个项目</Badge>
+              <Badge tone="neutral">共 {preview.projectsCount} 个项目</Badge>
               {pendingFileSize > 0 && (
                 <Badge tone="neutral">{(pendingFileSize / (1024 * 1024)).toFixed(1)} MB</Badge>
               )}
               {preview.conflictCount > 0 && <Badge tone="warn">同名冲突 {preview.conflictCount} 个</Badge>}
               {preview.includedRuntimes.length > 0 && (
-                <Badge tone="down">内含离线环境 {preview.includedRuntimes.length} 个</Badge>
+                <Badge tone="success">内含离线环境 {preview.includedRuntimes.length} 个</Badge>
               )}
               {preview.missingRuntimes.length > 0 && (
                 <Badge tone="warn">待下载环境 {preview.missingRuntimes.length} 个</Badge>
@@ -695,21 +724,15 @@ export const SettingsView: React.FC<{
             </div>
 
             {importing && migrationProgress && (
-              <div>
-                <div className="dock-between" style={{ fontSize: 12, marginBottom: 4 }}>
-                  <strong>{migrationProgress.message}</strong>
-                  <span className="dock-mono">{migrationProgress.percent}%</span>
-                </div>
-                <Progress percent={migrationProgress.percent} size="small" status="active" showInfo={false} />
-              </div>
+              <Progress percent={migrationProgress.percent} label={migrationProgress.message} />
             )}
 
             {preview.archiveMode === 'full' ? (
-              <TitaniumCard style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <TitaniumCard variant="recessed" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <strong style={{ fontSize: 13 }}>新电脑项目解压存放总目录（所有打包的项目源码将自动解压到此目录下）</strong>
                 <div className="dock-row">
                   <Input
-                    className="dock-mono"
+                    mono
                     style={{ flex: 1 }}
                     placeholder="例如 D:\Projects"
                     value={targetProjectsDir}
@@ -739,19 +762,19 @@ export const SettingsView: React.FC<{
                 </div>
               </TitaniumCard>
             ) : (
-              <TitaniumCard style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <TitaniumCard variant="recessed" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <strong style={{ fontSize: 13 }}>路径前缀批量替换（可选：新电脑用户名或盘符不同时使用）</strong>
                 <div className="dock-row">
                   <Input
-                    className="dock-mono"
+                    mono
                     style={{ flex: 1 }}
                     placeholder="旧电脑路径前缀，如 C:\Users\oldname"
                     value={pathFrom}
                     onChange={(e) => setPathFrom(e.target.value)}
                   />
-                  <span style={{ color: 'var(--text-muted)' }}>→</span>
+                  <span style={{ color: 'var(--vela-text-muted)' }}>→</span>
                   <Input
-                    className="dock-mono"
+                    mono
                     style={{ flex: 1 }}
                     placeholder="新电脑路径前缀，如 D:\code"
                     value={pathTo}
@@ -784,20 +807,16 @@ export const SettingsView: React.FC<{
 
             {preview.includedRuntimes.length > 0 && (
               <Alert
-                type="success"
-                showIcon
-                message="归档内已包含以下离线独立运行环境（可直接解压使用，无需联网下载）"
+                tone="success"
+                title="归档内已包含以下离线独立运行环境（可直接解压使用，无需联网下载）"
                 description={
                   <div className="dock-between" style={{ marginTop: 6 }}>
                     <div className="dock-row">
                       {preview.includedRuntimes.map((r) => (
-                        <Badge key={r.key} tone="down">{r.key}</Badge>
+                        <Badge key={r.key} tone="success">{r.key}</Badge>
                       ))}
                     </div>
-                    <div className="dock-row">
-                      <Switch size="small" checked={restoreBundledRts} onChange={setRestoreBundledRts} />
-                      <span style={{ fontSize: 12 }}>恢复包内离线环境</span>
-                    </div>
+                    <Switch size="sm" checked={restoreBundledRts} onChange={setRestoreBundledRts} label="恢复包内离线环境" />
                   </div>
                 }
               />
@@ -805,9 +824,8 @@ export const SettingsView: React.FC<{
 
             {preview.missingRuntimes.length > 0 && (
               <Alert
-                type="warning"
-                showIcon
-                message="目标电脑尚未安装以下隔离运行环境"
+                tone="warn"
+                title="目标电脑尚未安装以下隔离运行环境"
                 description={
                   <div className="dock-between" style={{ marginTop: 6 }}>
                     <div className="dock-row">
@@ -815,32 +833,28 @@ export const SettingsView: React.FC<{
                         <Badge key={r.key} tone="warn">{r.key}</Badge>
                       ))}
                     </div>
-                    <div className="dock-row">
-                      <Switch size="small" checked={autoInstallRts} onChange={setAutoInstallRts} />
-                      <span style={{ fontSize: 12 }}>导入后自动后台下载缺失环境</span>
-                    </div>
+                    <Switch size="sm" checked={autoInstallRts} onChange={setAutoInstallRts} label="导入后自动后台下载缺失环境" />
                   </div>
                 }
               />
             )}
 
             <Table
-              size="small"
-              rowKey="id"
-              pagination={false}
-              dataSource={preview.projects}
+              rowKey={(r) => r.id}
+              data={preview.projects}
               columns={[
-                { title: '项目', dataIndex: 'name', width: 155, render: (v, r) => <strong>{v} ({r.servicesCount} 服务)</strong> },
-                { title: preview.archiveMode === 'full' ? '解压后目录' : '导入后根目录', dataIndex: 'newRootDir', render: (v) => <span className="dock-mono" style={{ fontSize: 11.5 }}>{v}</span> },
+                { key: 'name', title: '项目', width: 160, render: (r) => <strong>{r.name} ({r.servicesCount} 服务)</strong> },
+                { key: 'dir', title: preview.archiveMode === 'full' ? '解压后目录' : '导入后根目录', render: (r) => <span className="dock-mono" style={{ fontSize: 11.5 }}>{r.newRootDir}</span> },
                 {
+                  key: 'st',
                   title: '状态',
                   width: 175,
-                  render: (_, r) => (
+                  render: (r) => (
                     <div className="dock-row" style={{ gap: 4 }}>
                       {r.hasBundledFiles ? (
-                        <Badge tone="down">含项目源码</Badge>
+                        <Badge tone="success">含项目源码</Badge>
                       ) : (
-                        <Badge tone={r.existsOnDisk ? 'down' : 'warn'}>{r.existsOnDisk ? '目录存在' : '目录未找到'}</Badge>
+                        <Badge tone={r.existsOnDisk ? 'success' : 'warn'}>{r.existsOnDisk ? '目录存在' : '目录未找到'}</Badge>
                       )}
                       {r.conflict && <Badge tone="warn">同名冲突</Badge>}
                     </div>
@@ -853,20 +867,17 @@ export const SettingsView: React.FC<{
               <div className="dock-row">
                 <span style={{ fontSize: 12.5 }}>同名项目/目录冲突处理：</span>
                 <Select
-                  size="small"
+                  size="sm"
                   style={{ width: 150 }}
                   value={conflictStrategy}
-                  onChange={(v) => setConflictStrategy(v)}
+                  onChange={(v) => setConflictStrategy(v as 'overwrite' | 'skip')}
                   options={[
                     { value: 'overwrite', label: '覆盖同名项目' },
                     { value: 'skip', label: '跳过已存在项目' }
                   ]}
                 />
               </div>
-              <div className="dock-row">
-                <Switch size="small" checked={importSettingsFlag} onChange={setImportSettingsFlag} />
-                <span style={{ fontSize: 12.5 }}>同时恢复面板设置（镜像源/主题等）</span>
-              </div>
+              <Switch size="sm" checked={importSettingsFlag} onChange={setImportSettingsFlag} label="同时恢复面板设置（镜像源/主题等）" />
             </div>
           </div>
         )}

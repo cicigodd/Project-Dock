@@ -17,8 +17,8 @@
     "dist:portable": "npm run build:renderer && electron-builder --win portable"
   },
   "dependencies": {
+    "@cicig/vela-ui": "file:../vela-ui",
     "@modelcontextprotocol/sdk": "^1.12.1",
-    "antd": "^6.7.2",
     "zod": "^3.24.2"
   },
   "devDependencies": {

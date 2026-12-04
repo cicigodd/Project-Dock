@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { Input, Popconfirm, Switch, Tooltip } from 'antd';
 import {
   Play, Square, RotateCw, Plus, Search, Terminal, FolderOpen,
   FileText, Edit3, Trash2, ExternalLink, ChevronDown, ChevronRight,
@@ -8,13 +7,17 @@ import {
 import {
   Badge,
   Button,
+  Empty,
+  Input,
   MagneticPills,
   NumberTicker,
+  Popconfirm,
   SectionHeader,
   StatCard,
+  Switch,
   TitaniumCard,
-  TitaniumEmpty
-} from '../ui';
+  Tooltip
+} from '@cicig/vela-ui';
 import { api, openFolder, openUrl } from '../api';
 import type { ProjectItem, RuntimeOverview } from '../types';
 
@@ -37,9 +40,11 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 function statusBadge(status?: string) {
-  if (status === 'running') return <Badge tone="down" liveDot>运行中</Badge>;
-  if (status === 'starting' || status === 'partial') return <Badge tone="warn" liveDot>{status === 'partial' ? '部分运行' : '启动中'}</Badge>;
-  if (status === 'crashed' || status === 'error') return <Badge tone="up">异常</Badge>;
+  if (status === 'running') return <Badge tone="success" liveDot>运行中</Badge>;
+  if (status === 'starting' || status === 'partial') {
+    return <Badge tone="warn" liveDot>{status === 'partial' ? '部分运行' : '启动中'}</Badge>;
+  }
+  if (status === 'crashed' || status === 'error') return <Badge tone="danger">异常</Badge>;
   return <Badge tone="neutral">已停止</Badge>;
 }
 
@@ -98,7 +103,6 @@ export const ProjectsView: React.FC<Props> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Hero Bento Overview */}
       <TitaniumCard variant="hero" spotlight style={{ padding: '22px 24px' }}>
         <SectionHeader
           eyebrow="WORKSPACE · 项目母座控制台"
@@ -120,13 +124,13 @@ export const ProjectsView: React.FC<Props> = ({
           <StatCard
             label="运行中服务"
             value={<NumberTicker value={totalRunningServices} decimals={0} />}
-            tone={totalRunningServices > 0 ? 'down' : 'default'}
+            tone={totalRunningServices > 0 ? 'success' : 'default'}
             subtext="进程树整树托管"
           />
           <StatCard
             label="实时监听端口"
             value={<NumberTicker value={totalActivePorts} decimals={0} />}
-            tone={totalActivePorts > 0 ? 'down' : 'default'}
+            tone={totalActivePorts > 0 ? 'success' : 'default'}
             subtext="OS 级 PID 树自动识别"
           />
           <StatCard
@@ -137,19 +141,18 @@ export const ProjectsView: React.FC<Props> = ({
         </div>
       </TitaniumCard>
 
-      {/* Filter & Search Bar */}
       <div className="dock-between">
         <MagneticPills
           options={groupOptions}
           value={group}
           onChange={setGroup}
-          variant="white-pill"
+          variant="dark-pill"
           size="sm"
           ariaLabel="项目分组筛选"
         />
         <Input
           allowClear
-          prefix={<Search size={14} style={{ color: 'var(--text-muted)' }} />}
+          prefix={<Search size={14} />}
           placeholder="搜索项目名、路径、启动命令..."
           style={{ width: 280 }}
           value={query}
@@ -157,10 +160,9 @@ export const ProjectsView: React.FC<Props> = ({
         />
       </div>
 
-      {/* Empty or Project Cards */}
       {filtered.length === 0 ? (
         <TitaniumCard style={{ padding: '28px 20px' }}>
-          <TitaniumEmpty
+          <Empty
             title="还没有托管的项目"
             description="点击「导入 / 新建项目」，选择任意本地代码目录即可按特征文件自动识别单项目或前后端分离架构，并一键拉取缺失的独立运行环境。"
             action={
@@ -192,21 +194,21 @@ export const ProjectsView: React.FC<Props> = ({
                     </Button>
                     <div style={{ minWidth: 0 }}>
                       <div className="dock-row" style={{ gap: 7 }}>
-                        <span style={{ fontWeight: 800, fontSize: 15.5, color: 'var(--text-primary)' }}>
+                        <span style={{ fontWeight: 800, fontSize: 15.5, color: 'var(--vela-text)' }}>
                           {proj.name}
                         </span>
                         {statusBadge(proj.status)}
-                        <Badge tone={proj.deployMode === 'managed' ? 'down' : 'neutral'}>
+                        <Badge tone={proj.deployMode === 'managed' ? 'success' : 'neutral'}>
                           {proj.deployMode === 'managed' ? '母座独立托管' : '直连目录'}
                         </Badge>
                         <Badge tone="neutral">{proj.group}</Badge>
-                        {isMulti && <Badge tone="info">前后端 · {proj.services.length} 服务</Badge>}
+                        {isMulti && <Badge tone="ink">前后端 · {proj.services.length} 服务</Badge>}
                       </div>
                       <div
                         className="dock-mono"
                         style={{
                           fontSize: 11.5,
-                          color: 'var(--text-muted)',
+                          color: 'var(--vela-text-muted)',
                           marginTop: 3,
                           overflow: 'hidden',
                           textOverflow: 'ellipsis'
@@ -217,11 +219,10 @@ export const ProjectsView: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {/* Live detected port pills */}
                   <div className="dock-row">
                     {(proj.ports || []).map((pt) => (
                       <Tooltip key={`${pt.serviceId}-${pt.port}`} title={`打开 ${pt.url} (${pt.processName}, PID ${pt.pid})`}>
-                        <button className="dock-port-pill" onClick={() => openUrl(pt.url)}>
+                        <button type="button" className="dock-port-pill" onClick={() => openUrl(pt.url)}>
                           {pt.role ? `${ROLE_LABELS[pt.role] || ''} ` : ''}:{pt.port}
                           <ExternalLink size={11} />
                         </button>
@@ -229,7 +230,6 @@ export const ProjectsView: React.FC<Props> = ({
                     ))}
                   </div>
 
-                  {/* Project actions */}
                   <div className="dock-row">
                     {!anyRunning ? (
                       <Button
@@ -265,17 +265,20 @@ export const ProjectsView: React.FC<Props> = ({
                     )}
 
                     <Tooltip title="开机随母座自启">
-                      <Switch
-                        size="small"
-                        checked={proj.autoStart}
-                        onChange={(checked) =>
-                          runAction(
-                            `auto:${proj.id}`,
-                            () => api.saveProject({ ...proj, autoStart: checked }),
-                            checked ? '已开启随母座自启' : '已关闭随母座自启'
-                          )
-                        }
-                      />
+                      <span style={{ display: 'inline-flex' }}>
+                        <Switch
+                          size="sm"
+                          ariaLabel="开机随母座自启"
+                          checked={proj.autoStart}
+                          onChange={(checked) =>
+                            runAction(
+                              `auto:${proj.id}`,
+                              () => api.saveProject({ ...proj, autoStart: checked }),
+                              checked ? '已开启随母座自启' : '已关闭随母座自启'
+                            )
+                          }
+                        />
+                      </span>
                     </Tooltip>
 
                     {proj.deployMode === 'managed' && proj.sourceDir && (
@@ -314,18 +317,17 @@ export const ProjectsView: React.FC<Props> = ({
                     <Popconfirm
                       title={`移除「${proj.name}」？`}
                       description="仅从母座移除配置，不会删除磁盘上的任何项目源码。"
-                      okText="确认移除"
+                      confirmText="确认移除"
                       cancelText="取消"
                       onConfirm={() => runAction(`del:${proj.id}`, () => api.deleteProject(proj.id), '已移除项目')}
                     >
-                      <Button variant="ghost" size="sm" style={{ padding: '4px 7px', color: 'var(--tone-up)' }}>
+                      <Button variant="ghost" size="sm" style={{ padding: '4px 7px', color: 'var(--vela-danger)' }}>
                         <Trash2 size={14} />
                       </Button>
                     </Popconfirm>
                   </div>
                 </div>
 
-                {/* Expanded service rows */}
                 {isExpanded && (
                   <div className="dock-services-panel">
                     {proj.services.map((svc) => {
@@ -336,26 +338,26 @@ export const ProjectsView: React.FC<Props> = ({
                           <div className="dock-row" style={{ flex: 1, minWidth: 240 }}>
                             {statusBadge(st?.status)}
                             <Badge tone="neutral">{ROLE_LABELS[svc.role] || svc.role}</Badge>
-                            <strong style={{ color: 'var(--text-primary)' }}>{svc.name}</strong>
+                            <strong style={{ color: 'var(--vela-text)' }}>{svc.name}</strong>
                             {svc.mode === 'static' ? (
-                              <Badge tone="info">静态反代 · {svc.staticDir}</Badge>
+                              <Badge tone="brand">静态反代 · {svc.staticDir}</Badge>
                             ) : (
-                              <span className="dock-mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                              <span className="dock-mono" style={{ fontSize: 12, color: 'var(--vela-text-secondary)' }}>
                                 {svc.command || '(未配置命令)'}
                               </span>
                             )}
                             {svc.runtimes.map((r) => (
-                              <Badge key={`${r.type}@${r.version}`} tone="info">
+                              <Badge key={`${r.type}@${r.version}`} tone="neutral">
                                 {r.type}@{r.version}
                               </Badge>
                             ))}
                             {(st?.ports || []).map((p) => (
-                              <button key={p.port} className="dock-port-pill" onClick={() => openUrl(p.url)}>
+                              <button type="button" key={p.port} className="dock-port-pill" onClick={() => openUrl(p.url)}>
                                 :{p.port} <ExternalLink size={10} />
                               </button>
                             ))}
                             {st?.lastError && (
-                              <span style={{ color: 'var(--tone-up)', fontSize: 12 }}>{st.lastError}</span>
+                              <span style={{ color: 'var(--vela-danger)', fontSize: 12 }}>{st.lastError}</span>
                             )}
                           </div>
 

@@ -1,24 +1,30 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { App as AntApp, ConfigProvider, theme as antdTheme } from 'antd';
-import zhCN from 'antd/locale/zh_CN';
 import {
-  AppstoreOutlined,
-  CloudDownloadOutlined,
-  ApiOutlined,
-  RobotOutlined,
-  SettingOutlined,
-  MoonOutlined,
-  SunOutlined
-} from '@ant-design/icons';
+  LayoutGrid,
+  CloudDownload,
+  Network,
+  Bot,
+  Settings,
+  Plus,
+  RefreshCw,
+  Sun,
+  Moon,
+  PanelLeft,
+  AppWindow,
+  PanelTop
+} from 'lucide-react';
 import {
+  AppShell,
+  type AppShellLayout,
   Badge,
-  BentoDashboardSkeleton,
-  ErrorBoundary,
-  MagneticOption,
-  MagneticPills,
-  ThemeProvider,
-  useTheme
-} from './ui';
+  type MagneticOption,
+  SkeletonBlock,
+  ThemeToggle,
+  TitaniumCard,
+  VelaProvider,
+  useTheme,
+  useToast
+} from '@cicig/vela-ui';
 import { BrandLogo } from './components/BrandLogo';
 import { api, getApiBaseUrl, initApiClient } from './api';
 import type {
@@ -39,11 +45,22 @@ import { LogDrawer } from './components/LogDrawer';
 
 type NavTab = 'projects' | 'runtimes' | 'ports' | 'mcp' | 'settings';
 
+const LAYOUT_STORAGE_KEY = 'project_dock_layout';
+
+function readInitialLayout(): AppShellLayout {
+  try {
+    const saved = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (saved === 'sidebar' || saved === 'island' || saved === 'topbar') return saved;
+  } catch {}
+  return 'sidebar';
+}
+
 const DockInner: React.FC = () => {
   const { isDark, toggleTheme, setMode } = useTheme();
-  const { message } = AntApp.useApp();
+  const toast = useToast();
 
   const [ready, setReady] = useState(false);
+  const [layout, setLayoutState] = useState<AppShellLayout>(readInitialLayout);
   const [tab, setTab] = useState<NavTab>('projects');
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [runtimes, setRuntimes] = useState<RuntimeOverview | null>(null);
@@ -54,17 +71,23 @@ const DockInner: React.FC = () => {
   const [migrationProgress, setMigrationProgress] = useState<MigrationProgress | null>(null);
   const [modalProject, setModalProject] = useState<ProjectItem | null | undefined>(undefined);
 
-  // Log drawer state
   const [logProjectId, setLogProjectId] = useState<string | null>(null);
   const [logServiceId, setLogServiceId] = useState<string | null>(null);
   const [drawerLogs, setDrawerLogs] = useState<LogEntry[]>([]);
 
+  const setLayout = useCallback((next: AppShellLayout) => {
+    setLayoutState(next);
+    try {
+      localStorage.setItem(LAYOUT_STORAGE_KEY, next);
+    } catch {}
+  }, []);
+
   const notify = useCallback(
     (msg: string, isError = false) => {
-      if (isError) message.error(msg);
-      else message.success(msg);
+      if (isError) toast.error(msg);
+      else toast.success(msg);
     },
-    [message]
+    [toast]
   );
 
   const refreshAll = useCallback(async () => {
@@ -147,12 +170,6 @@ const DockInner: React.FC = () => {
     }
   };
 
-  const handleToggleTheme = () => {
-    const next = isDark ? 'light' : 'dark';
-    toggleTheme();
-    api.updateSettings({ theme: next }).then((r) => setSettings(r.settings)).catch(() => {});
-  };
-
   const runningSvcCount = projects.reduce((a, p) => a + (p.runningServices || 0), 0);
 
   const navOptions: MagneticOption<NavTab>[] = useMemo(
@@ -160,18 +177,18 @@ const DockInner: React.FC = () => {
       {
         key: 'projects',
         label: '项目管理',
-        icon: <AppstoreOutlined />,
+        icon: <LayoutGrid size={15} />,
         badge: runningSvcCount > 0 ? runningSvcCount : undefined
       },
       {
         key: 'runtimes',
         label: '运行环境中心',
-        icon: <CloudDownloadOutlined />,
+        icon: <CloudDownload size={15} />,
         badge: runtimes?.installed?.length || undefined
       },
-      { key: 'ports', label: '端口监视器', icon: <ApiOutlined /> },
-      { key: 'mcp', label: 'MCP 智能体', icon: <RobotOutlined /> },
-      { key: 'settings', label: '系统设置', icon: <SettingOutlined /> }
+      { key: 'ports', label: '端口监视器', icon: <Network size={15} /> },
+      { key: 'mcp', label: 'MCP 智能体', icon: <Bot size={15} /> },
+      { key: 'settings', label: '系统设置', icon: <Settings size={15} /> }
     ],
     [runningSvcCount, runtimes?.installed?.length]
   );
@@ -179,40 +196,35 @@ const DockInner: React.FC = () => {
   const activeLogProject = projects.find((p) => p.id === logProjectId) || null;
 
   return (
-    <div className="dock-app">
-      <header className="app-header">
-        <div className="app-header-inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, whiteSpace: 'nowrap' }}>
-            <BrandLogo size={34} />
-            <div style={{ whiteSpace: 'nowrap' }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, lineHeight: 1.15 }}>
-                <span style={{ fontWeight: 800, fontSize: 16, color: 'var(--text-primary)', letterSpacing: -0.3 }}>
-                  Project Dock
-                </span>
-                <span style={{ fontWeight: 700, fontSize: 10, color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
-                  项目母座
-                </span>
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 500 }}>
-                多语言隔离 · 前后端编排 · MCP
-              </div>
+    <AppShell
+      layout={layout}
+      maxWidth={1280}
+      brand={
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, whiteSpace: 'nowrap' }}>
+          <BrandLogo size={32} />
+          <div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, lineHeight: 1.15 }}>
+              <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--vela-text)', letterSpacing: -0.3 }}>
+                Project Dock
+              </span>
+              <span style={{ fontWeight: 700, fontSize: 10, color: 'var(--vela-text-muted)', letterSpacing: '0.06em' }}>
+                母座
+              </span>
             </div>
           </div>
-
-          <nav className="desktop-nav" aria-label="主导航">
-            <MagneticPills
-              options={navOptions}
-              value={tab}
-              onChange={setTab}
-              variant="dark-pill"
-              size="md"
-              ariaLabel="主导航"
-            />
-          </nav>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        </div>
+      }
+      compactBrand={<BrandLogo size={30} />}
+      statusDot="live"
+      statusText={`MCP :${settings?.port || 18080}`}
+      navItems={navOptions}
+      activeNav={tab}
+      onNavChange={setTab}
+      rightSlot={
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {layout !== 'sidebar' && (
             <Badge
-              tone="down"
+              tone="success"
               liveDot
               style={{ cursor: 'pointer' }}
               onClick={() => setTab('mcp')}
@@ -220,72 +232,92 @@ const DockInner: React.FC = () => {
             >
               MCP :{settings?.port || 18080}
             </Badge>
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              className="theme-toggle-btn"
-              aria-label={isDark ? '切换至钛金浅色模式' : '切换至曜石深色模式'}
-              aria-pressed={isDark}
-              title={isDark ? '切换极昼浅色' : '切换曜石深色'}
-            >
-              <span aria-hidden="true" style={{ pointerEvents: 'none', display: 'inline-flex' }}>
-                {isDark ? <SunOutlined style={{ fontSize: 13 }} /> : <MoonOutlined style={{ fontSize: 13 }} />}
-              </span>
-            </button>
-          </div>
+          )}
+          <ThemeToggle
+            onChange={(next) => {
+              api.updateSettings({ theme: next }).then((r) => setSettings(r.settings)).catch(() => {});
+            }}
+          />
         </div>
-      </header>
-
-      <main className="dock-main">
-        {!ready ? (
-          <BentoDashboardSkeleton />
-        ) : (
-          <>
-            {tab === 'projects' && (
-              <ProjectsView
-                projects={projects}
-                runtimes={runtimes}
-                onRefresh={refreshAll}
-                onCreateNew={() => setModalProject(null)}
-                onEditProject={(p) => setModalProject(p)}
-                onOpenLogs={openLogs}
-                notify={notify}
-              />
-            )}
-            {tab === 'runtimes' && (
-              <RuntimesView
-                runtimes={runtimes}
-                liveTasks={liveTasks}
-                settings={settings}
-                onRefresh={refreshAll}
-                onUpdateSettings={handleUpdateSettings}
-                notify={notify}
-              />
-            )}
-            {tab === 'ports' && <PortsView notify={notify} />}
-            {tab === 'mcp' && (
-              <McpView
-                mcpInfo={mcpInfo}
-                liveAudit={liveAudit}
-                settings={settings}
-                onUpdateSettings={handleUpdateSettings}
-                onRefresh={refreshAll}
-                notify={notify}
-              />
-            )}
-            {tab === 'settings' && (
-              <SettingsView
-                settings={settings}
-                projects={projects}
-                migrationProgress={migrationProgress}
-                onUpdateSettings={handleUpdateSettings}
-                onRefreshAll={refreshAll}
-                notify={notify}
-              />
-            )}
-          </>
-        )}
-      </main>
+      }
+      actions={[
+        { id: 'new', label: '导入 / 新建项目', hint: 'Project', icon: <Plus size={14} />, onSelect: () => setModalProject(null) },
+        { id: 'refresh', label: '立即刷新全部项目与环境状态', hint: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => { refreshAll(); notify('已刷新状态'); } },
+        { id: 'lay-side', label: '切换布局：左侧折叠菜单栏', hint: 'Sidebar', icon: <PanelLeft size={14} />, onSelect: () => setLayout('sidebar') },
+        { id: 'lay-isl', label: '切换布局：顶部悬浮灵动岛', hint: 'Island', icon: <AppWindow size={14} />, onSelect: () => setLayout('island') },
+        { id: 'lay-top', label: '切换布局：经典吸顶顶栏', hint: 'Topbar', icon: <PanelTop size={14} />, onSelect: () => setLayout('topbar') },
+        {
+          id: 'theme',
+          label: isDark ? '切换至钛金白卡浅色模式' : '切换至黑曜石深色模式',
+          hint: 'Theme',
+          icon: isDark ? <Sun size={14} /> : <Moon size={14} />,
+          onSelect: () => {
+            const next = isDark ? 'light' : 'dark';
+            toggleTheme();
+            api.updateSettings({ theme: next }).then((r) => setSettings(r.settings)).catch(() => {});
+          }
+        }
+      ]}
+    >
+      {!ready ? (
+        <TitaniumCard style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <SkeletonBlock height={28} width="35%" />
+          <div className="dock-bento-kpi" style={{ marginBottom: 0 }}>
+            <SkeletonBlock height={76} radius={14} />
+            <SkeletonBlock height={76} radius={14} />
+            <SkeletonBlock height={76} radius={14} />
+            <SkeletonBlock height={76} radius={14} />
+          </div>
+          <SkeletonBlock height={110} radius={16} />
+        </TitaniumCard>
+      ) : (
+        <>
+          {tab === 'projects' && (
+            <ProjectsView
+              projects={projects}
+              runtimes={runtimes}
+              onRefresh={refreshAll}
+              onCreateNew={() => setModalProject(null)}
+              onEditProject={(p) => setModalProject(p)}
+              onOpenLogs={openLogs}
+              notify={notify}
+            />
+          )}
+          {tab === 'runtimes' && (
+            <RuntimesView
+              runtimes={runtimes}
+              liveTasks={liveTasks}
+              settings={settings}
+              onRefresh={refreshAll}
+              onUpdateSettings={handleUpdateSettings}
+              notify={notify}
+            />
+          )}
+          {tab === 'ports' && <PortsView notify={notify} />}
+          {tab === 'mcp' && (
+            <McpView
+              mcpInfo={mcpInfo}
+              liveAudit={liveAudit}
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              onRefresh={refreshAll}
+              notify={notify}
+            />
+          )}
+          {tab === 'settings' && (
+            <SettingsView
+              settings={settings}
+              projects={projects}
+              layout={layout}
+              onChangeLayout={setLayout}
+              migrationProgress={migrationProgress}
+              onUpdateSettings={handleUpdateSettings}
+              onRefreshAll={refreshAll}
+              notify={notify}
+            />
+          )}
+        </>
+      )}
 
       <LogDrawer
         project={activeLogProject}
@@ -313,50 +345,12 @@ const DockInner: React.FC = () => {
           notify={notify}
         />
       )}
-    </div>
-  );
-};
-
-const ThemedRoot: React.FC = () => {
-  const { isDark } = useTheme();
-  return (
-    <ConfigProvider
-      locale={zhCN}
-      button={{ autoInsertSpace: false }}
-      theme={{
-        algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
-        token: {
-          colorPrimary: isDark ? '#3b82f6' : '#2563eb',
-          colorBgContainer: isDark ? '#121722' : '#ffffff',
-          colorBgElevated: isDark ? '#171f30' : '#ffffff',
-          borderRadius: 12,
-          fontFamily:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif'
-        },
-        components: {
-          Switch: {
-            colorPrimary: '#10b981',
-            colorPrimaryHover: '#059669',
-            handleBg: '#ffffff',
-            handleShadow: '0 2px 5px rgba(15, 23, 42, 0.28)'
-          },
-          Button: {
-            primaryColor: '#ffffff'
-          }
-        }
-      }}
-    >
-      <AntApp>
-        <ErrorBoundary>
-          <DockInner />
-        </ErrorBoundary>
-      </AntApp>
-    </ConfigProvider>
+    </AppShell>
   );
 };
 
 export const App: React.FC = () => (
-  <ThemeProvider>
-    <ThemedRoot />
-  </ThemeProvider>
+  <VelaProvider>
+    <DockInner />
+  </VelaProvider>
 );
