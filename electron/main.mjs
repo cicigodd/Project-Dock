@@ -23,11 +23,18 @@ let daemonInfo = null;
 let isQuitting = false;
 
 function getAppIcon() {
-  const target = fsSync.existsSync(ICO_PATH) ? ICO_PATH : ICON_PATH;
-  if (fsSync.existsSync(target)) {
-    return nativeImage.createFromPath(target);
+  if (fsSync.existsSync(ICON_PATH)) {
+    return nativeImage.createFromPath(ICON_PATH);
+  }
+  if (fsSync.existsSync(ICO_PATH)) {
+    return nativeImage.createFromPath(ICO_PATH);
   }
   return nativeImage.createEmpty();
+}
+
+function getTrayIcon() {
+  const img = getAppIcon();
+  return img.isEmpty() ? img : img.resize({ width: 16, height: 16 });
 }
 
 function updateTrayMenu() {
@@ -95,22 +102,45 @@ function createMainWindow(startHidden = false) {
     backgroundColor: settings.theme === 'light' ? '#f6f7f9' : '#0d1117',
     autoHideMenuBar: true,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.mjs'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false
     }
   });
 
+  const reveal = () => {
+    if (!startHidden && mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.moveTop?.();
+      mainWindow.focus();
+    }
+  };
+
+  mainWindow.once('ready-to-show', () => {
+    console.log('[Project Dock] ready-to-show');
+    reveal();
+  });
+
+  mainWindow.webContents.once('did-finish-load', () => {
+    console.log('[Project Dock] did-finish-load:', mainWindow.webContents.getURL());
+    reveal();
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_e, code, desc, url) => {
+    console.error('[Project Dock] did-fail-load:', code, desc, url);
+  });
+
   if (process.env.ELECTRON_DEV === '1') {
     mainWindow.loadURL('http://127.0.0.1:5179');
     mainWindow.webContents.openDevTools({ mode: 'detach' });
+  } else if (daemonInfo?.url) {
+    mainWindow.loadURL(daemonInfo.url);
   } else {
     const distHtml = path.join(ROOT_DIR, 'dist', 'renderer', 'index.html');
     if (fsSync.existsSync(distHtml)) {
       mainWindow.loadFile(distHtml);
-    } else if (daemonInfo?.url) {
-      mainWindow.loadURL(daemonInfo.url);
     }
   }
 
@@ -197,10 +227,14 @@ app.whenReady().then(async () => {
   registerIpc();
   createMainWindow(startHidden);
 
-  tray = new Tray(getAppIcon());
-  tray.on('click', () => showMainWindow());
-  tray.on('double-click', () => showMainWindow());
-  updateTrayMenu();
+  try {
+    tray = new Tray(getTrayIcon());
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+    updateTrayMenu();
+  } catch (err) {
+    console.warn('[Project Dock] Tray unavailable:', err?.message || err);
+  }
 
   daemon.processManager.on('state', () => updateTrayMenu());
 });
