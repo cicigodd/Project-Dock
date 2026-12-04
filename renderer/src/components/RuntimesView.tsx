@@ -53,9 +53,13 @@ export const RuntimesView: React.FC<Props> = ({
   };
 
   const handleCancel = async (type: string, version: string) => {
-    await api.cancelRuntime(type, version);
-    notify(`已取消下载 ${type}@${version}`);
-    onRefresh();
+    try {
+      await api.cancelRuntime(type, version);
+      notify(`已取消下载 ${type}@${version}`);
+      onRefresh();
+    } catch (err: any) {
+      notify(err.message || '取消下载失败', true);
+    }
   };
 
   const handleUninstall = async (type: string, version: string) => {

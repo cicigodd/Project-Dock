@@ -68,10 +68,12 @@ export const ProjectsView: React.FC<Props> = ({
     return Array.from(set).map((g) => ({ key: g, label: g }));
   }, [projects]);
 
+  const activeGroup = groupOptions.some((g) => g.key === group) ? group : '全部';
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return projects.filter((p) => {
-      if (group !== '全部' && (p.group || '默认分组') !== group) return false;
+      if (activeGroup !== '全部' && (p.group || '默认分组') !== activeGroup) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -79,7 +81,7 @@ export const ProjectsView: React.FC<Props> = ({
         p.services.some((s) => s.name.toLowerCase().includes(q) || s.command.toLowerCase().includes(q))
       );
     });
-  }, [projects, query, group]);
+  }, [projects, query, activeGroup]);
 
   const totalRunningServices = projects.reduce((a, p) => a + (p.runningServices || 0), 0);
   const totalActivePorts = projects.reduce((a, p) => a + (p.ports?.length || 0), 0);
@@ -144,7 +146,7 @@ export const ProjectsView: React.FC<Props> = ({
       <div className="dock-between">
         <MagneticPills
           options={groupOptions}
-          value={group}
+          value={activeGroup}
           onChange={setGroup}
           variant="dark-pill"
           size="sm"

@@ -10,7 +10,7 @@ interface Props {
   onSelectService: (serviceId: string | null) => void;
   onClear: () => void;
   onClose: () => void;
-  notify: (m: string) => void;
+  notify: (m: string, isError?: boolean) => void;
 }
 
 export const LogDrawer: React.FC<Props> = ({
@@ -102,10 +102,14 @@ export const LogDrawer: React.FC<Props> = ({
                 size="sm"
                 icon={<Copy size={12} />}
                 onClick={async () => {
-                  await navigator.clipboard.writeText(
-                    visibleLogs.map((l) => `${l.ts} [${l.serviceId}/${l.stream}] ${l.text}`).join('\n')
-                  );
-                  notify('已复制当前日志');
+                  try {
+                    await navigator.clipboard.writeText(
+                      visibleLogs.map((l) => `${l.ts} [${l.serviceId}/${l.stream}] ${l.text}`).join('\n')
+                    );
+                    notify('已复制当前日志');
+                  } catch {
+                    notify('复制失败，请检查剪贴板权限', true);
+                  }
                 }}
               >
                 复制

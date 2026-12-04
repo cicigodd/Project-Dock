@@ -536,8 +536,14 @@ export const ProjectModal: React.FC<Props> = ({
                   value={svc.expectedPort ?? ''}
                   onChange={(e) => {
                     const raw = e.target.value.trim();
-                    const n = raw ? Number(raw) : null;
-                    updateService(idx, { expectedPort: n && n >= 1 && n <= 65535 ? n : null });
+                    if (!raw) {
+                      updateService(idx, { expectedPort: null });
+                      return;
+                    }
+                    const n = Math.trunc(Number(raw));
+                    if (Number.isFinite(n) && n >= 1) {
+                      updateService(idx, { expectedPort: Math.min(65535, n) });
+                    }
                   }}
                   placeholder="例如 5173 / 8000"
                 />

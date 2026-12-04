@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutGrid,
   CloudDownload,
@@ -74,6 +74,8 @@ const DockInner: React.FC = () => {
   const [logProjectId, setLogProjectId] = useState<string | null>(null);
   const [logServiceId, setLogServiceId] = useState<string | null>(null);
   const [drawerLogs, setDrawerLogs] = useState<LogEntry[]>([]);
+  const logProjectIdRef = useRef<string | null>(null);
+  logProjectIdRef.current = logProjectId;
 
   const setLayout = useCallback((next: AppShellLayout) => {
     setLayoutState(next);
@@ -99,28 +101,35 @@ const DockInner: React.FC = () => {
     ]);
     setProjects(pRes.projects || []);
     if (rRes) setRuntimes(rRes);
-    if (sRes) setSettings(sRes.settings);
+    if (sRes?.settings) {
+      setSettings(sRes.settings);
+      if (sRes.settings.theme === 'light' || sRes.settings.theme === 'dark') {
+        setMode(sRes.settings.theme);
+      }
+    }
     if (mRes) setMcpInfo(mRes);
-  }, []);
+  }, [setMode]);
 
   useEffect(() => {
+    let cancelled = false;
     let es: EventSource | null = null;
     initApiClient().then(async () => {
       await refreshAll();
+      if (cancelled) return;
       setReady(true);
 
       es = new EventSource(`${getApiBaseUrl()}/api/events`);
       es.addEventListener('state', () => {
-        api.listProjects().then((r) => setProjects(r.projects || [])).catch(() => {});
+        api.listProjects().then((r) => !cancelled && setProjects(r.projects || [])).catch(() => {});
       });
       es.addEventListener('projects-changed', () => {
-        api.listProjects().then((r) => setProjects(r.projects || [])).catch(() => {});
+        api.listProjects().then((r) => !cancelled && setProjects(r.projects || [])).catch(() => {});
       });
       es.addEventListener('runtime-task', (e) => {
         const task = JSON.parse((e as MessageEvent).data) as RuntimeTask;
         setLiveTasks((prev) => ({ ...prev, [task.key]: task }));
         if (['completed', 'failed', 'cancelled'].includes(task.status)) {
-          api.getRuntimes().then(setRuntimes).catch(() => {});
+          api.getRuntimes().then((r) => !cancelled && setRuntimes(r)).catch(() => {});
         }
       });
       es.addEventListener('mcp-call', (e) => {
@@ -133,16 +142,16 @@ const DockInner: React.FC = () => {
       });
       es.addEventListener('log', (e) => {
         const entry = JSON.parse((e as MessageEvent).data) as LogEntry;
-        setLogProjectId((curId) => {
-          if (curId && entry.projectId === curId) {
-            setDrawerLogs((prev) => [...prev.slice(-1500), entry]);
-          }
-          return curId;
-        });
+        if (logProjectIdRef.current && entry.projectId === logProjectIdRef.current) {
+          setDrawerLogs((prev) => [...prev.slice(-1500), entry]);
+        }
       });
     });
 
-    return () => es?.close();
+    return () => {
+      cancelled = true;
+      es?.close();
+    };
   }, [refreshAll]);
 
   const openLogs = async (projectId: string, serviceId: string | null = null) => {
@@ -326,8 +335,12 @@ const DockInner: React.FC = () => {
         onSelectService={setLogServiceId}
         onClear={async () => {
           if (!logProjectId) return;
-          await api.clearLogs(logProjectId, logServiceId);
-          setDrawerLogs([]);
+          try {
+            await api.clearLogs(logProjectId, logServiceId);
+            setDrawerLogs([]);
+          } catch (err: any) {
+            notify(err.message || '清空日志失败', true);
+          }
         }}
         onClose={() => setLogProjectId(null)}
         notify={notify}

@@ -127,12 +127,24 @@ export const McpView: React.FC<{
   notify: (m: string, err?: boolean) => void;
 }> = ({ mcpInfo, liveAudit, settings, onUpdateSettings, onRefresh, notify }) => {
   const [copied, setCopied] = useState<string | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   const copyText = async (label: string, text: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopied(label);
-    notify(`已复制 ${label}`);
-    setTimeout(() => setCopied(null), 1800);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      notify(`已复制 ${label}`);
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopied(null), 1800);
+    } catch {
+      notify(`复制 ${label} 失败，请检查剪贴板权限`, true);
+    }
   };
 
   const httpJson = JSON.stringify(mcpInfo?.httpConfigSnippet || {}, null, 2);
