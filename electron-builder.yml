@@ -1,0 +1,41 @@
+appId: com.cicigodd.projectdock
+productName: Project Dock
+copyright: Copyright © 2026 cicigodd
+directories:
+  output: release
+  buildResources: build
+files:
+  - electron/**/*
+  - core/**/*
+  - bin/**/*
+  - dist/renderer/**/*
+  - build/icon.ico
+  - build/icon.png
+  - package.json
+extraMetadata:
+  main: electron/main.mjs
+asar: true
+asarUnpack:
+  - bin/**/*
+win:
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: "Project-Dock-Setup-${version}.${ext}"
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  shortcutName: "Project Dock (项目母座)"
+  uninstallDisplayName: "Project Dock (项目母座)"
+  unicode: true
+portable:
+  artifactName: "Project-Dock-Portable-${version}.${ext}"
