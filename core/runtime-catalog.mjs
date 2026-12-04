@@ -36,7 +36,8 @@ export const RUNTIME_TYPES = {
     verifyArgs: ['--version'],
     binRelDirs: ['.', 'Scripts'],
     versions: [
-      { version: '3.13.2', releaseTag: '20250212', tag: 'Latest', recommended: false },
+      { version: '3.14.10', releaseTag: '20261201', tag: 'Latest', recommended: false },
+      { version: '3.13.2', releaseTag: '20250212', tag: 'Stable', recommended: false },
       { version: '3.12.9', releaseTag: '20250212', tag: 'Recommended', recommended: true },
       { version: '3.11.11', releaseTag: '20250212', tag: 'AI / Stable', recommended: true },
       { version: '3.10.16', releaseTag: '20250212', tag: 'Legacy AI', recommended: false }
@@ -45,10 +46,12 @@ export const RUNTIME_TYPES = {
       const meta = this.versions.find((v) => v.version === version);
       const releaseTag = meta?.releaseTag || '20250212';
       const file = `cpython-${version}+${releaseTag}-x86_64-pc-windows-msvc-install_only.tar.gz`;
+      const npmmirror = `https://registry.npmmirror.com/-/binary/python-build-standalone/${releaseTag}/${file}`;
       const official = `https://github.com/astral-sh/python-build-standalone/releases/download/${releaseTag}/${file}`;
+      const ghproxy = `https://gh-proxy.com/${official}`;
       const custom = customMirrors?.python ? `${customMirrors.python.replace(/\/+$/, '')}/${releaseTag}/${file}` : null;
-      if (mirrorMode === 'custom' && custom) return [custom, official];
-      return [official];
+      if (mirrorMode === 'custom' && custom) return [custom, npmmirror, ghproxy, official];
+      return mirrorMode === 'official' ? [official, npmmirror] : [npmmirror, ghproxy, official];
     }
   },
 
