@@ -1,5 +1,25 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Layers, Box, Network, Cpu, Settings, Sun, Moon } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { App as AntApp, ConfigProvider, theme as antdTheme } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import {
+  AppstoreOutlined,
+  CloudDownloadOutlined,
+  ApiOutlined,
+  RobotOutlined,
+  SettingOutlined,
+  MoonOutlined,
+  SunOutlined
+} from '@ant-design/icons';
+import {
+  Badge,
+  BentoDashboardSkeleton,
+  ErrorBoundary,
+  MagneticOption,
+  MagneticPills,
+  ThemeProvider,
+  useTheme
+} from './ui';
+import { BrandLogo } from './components/BrandLogo';
 import { api, getApiBaseUrl, initApiClient } from './api';
 import type {
   DockSettings,
@@ -18,7 +38,10 @@ import { LogDrawer } from './components/LogDrawer';
 
 type NavTab = 'projects' | 'runtimes' | 'ports' | 'mcp' | 'settings';
 
-export const App: React.FC = () => {
+const DockInner: React.FC = () => {
+  const { isDark, toggleTheme, setMode } = useTheme();
+  const { message } = AntApp.useApp();
+
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<NavTab>('projects');
   const [projects, setProjects] = useState<ProjectItem[]>([]);
@@ -34,12 +57,13 @@ export const App: React.FC = () => {
   const [logServiceId, setLogServiceId] = useState<string | null>(null);
   const [drawerLogs, setDrawerLogs] = useState<LogEntry[]>([]);
 
-  // Toast
-  const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(null);
-  const notify = useCallback((msg: string, isError = false) => {
-    setToast({ msg, isError });
-    setTimeout(() => setToast((cur) => (cur?.msg === msg ? null : cur)), 3200);
-  }, []);
+  const notify = useCallback(
+    (msg: string, isError = false) => {
+      if (isError) message.error(msg);
+      else message.success(msg);
+    },
+    [message]
+  );
 
   const refreshAll = useCallback(async () => {
     const [pRes, rRes, sRes, mRes] = await Promise.all([
@@ -92,11 +116,6 @@ export const App: React.FC = () => {
     return () => es?.close();
   }, [refreshAll]);
 
-  useEffect(() => {
-    const theme = settings?.theme || 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [settings?.theme]);
-
   const openLogs = async (projectId: string, serviceId: string | null = null) => {
     setLogProjectId(projectId);
     setLogServiceId(serviceId);
@@ -112,6 +131,9 @@ export const App: React.FC = () => {
     try {
       const res = await api.updateSettings(patch);
       setSettings(res.settings);
+      if (patch.theme === 'light' || patch.theme === 'dark') {
+        setMode(patch.theme);
+      }
       notify('设置已保存');
       refreshAll();
     } catch (err: any) {
@@ -119,120 +141,156 @@ export const App: React.FC = () => {
     }
   };
 
-  const activeLogProject = projects.find((p) => p.id === logProjectId) || null;
+  const handleToggleTheme = () => {
+    const next = isDark ? 'light' : 'dark';
+    toggleTheme();
+    api.updateSettings({ theme: next }).then((r) => setSettings(r.settings)).catch(() => {});
+  };
+
   const runningSvcCount = projects.reduce((a, p) => a + (p.runningServices || 0), 0);
 
-  if (!ready) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
-        <span className="muted">正在连接 Project Dock 核心引擎...</span>
-      </div>
-    );
-  }
+  const navOptions: MagneticOption<NavTab>[] = useMemo(
+    () => [
+      {
+        key: 'projects',
+        label: '项目管理',
+        icon: <AppstoreOutlined />,
+        badge: runningSvcCount > 0 ? runningSvcCount : undefined
+      },
+      {
+        key: 'runtimes',
+        label: '运行环境中心',
+        icon: <CloudDownloadOutlined />,
+        badge: runtimes?.installed?.length || undefined
+      },
+      { key: 'ports', label: '端口监视器', icon: <ApiOutlined /> },
+      { key: 'mcp', label: 'MCP 智能体', icon: <RobotOutlined /> },
+      { key: 'settings', label: '系统设置', icon: <SettingOutlined /> }
+    ],
+    [runningSvcCount, runtimes?.installed?.length]
+  );
+
+  const activeLogProject = projects.find((p) => p.id === logProjectId) || null;
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-logo">PD</div>
-          <div>
-            <div className="brand-title">Project Dock</div>
-            <div className="brand-sub">项目母座 · v1.0</div>
+    <div className="dock-app">
+      <header className="app-header">
+        <div className="app-header-inner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <BrandLogo size={34} />
+            <div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, lineHeight: 1.15 }}>
+                <span style={{ fontWeight: 800, fontSize: 16, color: 'var(--text-primary)', letterSpacing: -0.3 }}>
+                  Project Dock
+                </span>
+                <span style={{ fontWeight: 700, fontSize: 10, color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
+                  项目母座
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                多语言隔离 · 前后端编排 · MCP
+              </div>
+            </div>
+          </div>
+
+          <nav className="desktop-nav" aria-label="主导航">
+            <MagneticPills
+              options={navOptions}
+              value={tab}
+              onChange={setTab}
+              variant="dark-pill"
+              size="md"
+              ariaLabel="主导航"
+            />
+          </nav>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Badge
+              tone="down"
+              liveDot
+              style={{ cursor: 'pointer' }}
+              onClick={() => setTab('mcp')}
+              title="点击查看 MCP 接入配置"
+            >
+              MCP :{settings?.port || 18080}
+            </Badge>
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              className="theme-toggle-btn"
+              aria-label={isDark ? '切换至钛金浅色模式' : '切换至曜石深色模式'}
+              aria-pressed={isDark}
+              title={isDark ? '切换极昼浅色' : '切换曜石深色'}
+            >
+              <span aria-hidden="true" style={{ pointerEvents: 'none', display: 'inline-flex' }}>
+                {isDark ? <SunOutlined style={{ fontSize: 13 }} /> : <MoonOutlined style={{ fontSize: 13 }} />}
+              </span>
+            </button>
           </div>
         </div>
+      </header>
 
-        <nav className="nav-list">
-          <button className={`nav-item ${tab === 'projects' ? 'active' : ''}`} onClick={() => setTab('projects')}>
-            <Layers size={16} /> 项目管理
-            <span className="nav-badge">{runningSvcCount}/{projects.length}</span>
-          </button>
-          <button className={`nav-item ${tab === 'runtimes' ? 'active' : ''}`} onClick={() => setTab('runtimes')}>
-            <Box size={16} /> 运行环境中心
-            <span className="nav-badge">{runtimes?.installed?.length || 0}</span>
-          </button>
-          <button className={`nav-item ${tab === 'ports' ? 'active' : ''}`} onClick={() => setTab('ports')}>
-            <Network size={16} /> 端口监视器
-          </button>
-          <button className={`nav-item ${tab === 'mcp' ? 'active' : ''}`} onClick={() => setTab('mcp')}>
-            <Cpu size={16} /> MCP 智能体
-          </button>
-          <button className={`nav-item ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>
-            <Settings size={16} /> 系统设置
-          </button>
-        </nav>
-
-        <div className="sidebar-footer">
-          <button
-            className="btn btn-sm"
-            style={{ justifyContent: 'center' }}
-            onClick={() => handleUpdateSettings({ theme: settings?.theme === 'light' ? 'dark' : 'light' })}
-          >
-            {settings?.theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
-            {settings?.theme === 'light' ? '切换深色主题' : '切换浅色主题'}
-          </button>
-          <div className="muted mono" style={{ fontSize: 11, textAlign: 'center' }}>
-            MCP · :{settings?.port || 18080}/mcp
-          </div>
-        </div>
-      </aside>
-
-      <main className="main-area">
-        <div className="content-scroll">
-          {tab === 'projects' && (
-            <ProjectsView
-              projects={projects}
-              runtimes={runtimes}
-              onRefresh={refreshAll}
-              onCreateNew={() => setModalProject(null)}
-              onEditProject={(p) => setModalProject(p)}
-              onOpenLogs={openLogs}
-              notify={notify}
-            />
-          )}
-          {tab === 'runtimes' && (
-            <RuntimesView
-              runtimes={runtimes}
-              liveTasks={liveTasks}
-              settings={settings}
-              onRefresh={refreshAll}
-              onUpdateSettings={handleUpdateSettings}
-              notify={notify}
-            />
-          )}
-          {tab === 'ports' && <PortsView notify={notify} />}
-          {tab === 'mcp' && (
-            <McpView
-              mcpInfo={mcpInfo}
-              liveAudit={liveAudit}
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-              onRefresh={refreshAll}
-              notify={notify}
-            />
-          )}
-          {tab === 'settings' && (
-            <SettingsView
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-              notify={notify}
-            />
-          )}
-        </div>
-
-        <LogDrawer
-          project={activeLogProject}
-          activeServiceId={logServiceId}
-          logs={drawerLogs}
-          onSelectService={setLogServiceId}
-          onClear={async () => {
-            if (!logProjectId) return;
-            await api.clearLogs(logProjectId, logServiceId);
-            setDrawerLogs([]);
-          }}
-          onClose={() => setLogProjectId(null)}
-          notify={notify}
-        />
+      <main className={`dock-main ${activeLogProject ? 'has-drawer' : ''}`}>
+        {!ready ? (
+          <BentoDashboardSkeleton />
+        ) : (
+          <>
+            {tab === 'projects' && (
+              <ProjectsView
+                projects={projects}
+                runtimes={runtimes}
+                onRefresh={refreshAll}
+                onCreateNew={() => setModalProject(null)}
+                onEditProject={(p) => setModalProject(p)}
+                onOpenLogs={openLogs}
+                notify={notify}
+              />
+            )}
+            {tab === 'runtimes' && (
+              <RuntimesView
+                runtimes={runtimes}
+                liveTasks={liveTasks}
+                settings={settings}
+                onRefresh={refreshAll}
+                onUpdateSettings={handleUpdateSettings}
+                notify={notify}
+              />
+            )}
+            {tab === 'ports' && <PortsView notify={notify} />}
+            {tab === 'mcp' && (
+              <McpView
+                mcpInfo={mcpInfo}
+                liveAudit={liveAudit}
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onRefresh={refreshAll}
+                notify={notify}
+              />
+            )}
+            {tab === 'settings' && (
+              <SettingsView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                notify={notify}
+              />
+            )}
+          </>
+        )}
       </main>
+
+      <LogDrawer
+        project={activeLogProject}
+        activeServiceId={logServiceId}
+        logs={drawerLogs}
+        onSelectService={setLogServiceId}
+        onClear={async () => {
+          if (!logProjectId) return;
+          await api.clearLogs(logProjectId, logServiceId);
+          setDrawerLogs([]);
+        }}
+        onClose={() => setLogProjectId(null)}
+        notify={notify}
+      />
 
       {modalProject !== undefined && (
         <ProjectModal
@@ -246,8 +304,39 @@ export const App: React.FC = () => {
           notify={notify}
         />
       )}
-
-      {toast && <div className={`toast ${toast.isError ? 'error' : ''}`}>{toast.msg}</div>}
     </div>
   );
 };
+
+const ThemedRoot: React.FC = () => {
+  const { isDark } = useTheme();
+  return (
+    <ConfigProvider
+      locale={zhCN}
+      button={{ autoInsertSpace: false }}
+      theme={{
+        algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        token: {
+          colorPrimary: isDark ? '#f8fafc' : '#0f172a',
+          colorBgContainer: isDark ? '#121722' : '#ffffff',
+          colorBgElevated: isDark ? '#171f30' : '#ffffff',
+          borderRadius: 12,
+          fontFamily:
+            '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif'
+        }
+      }}
+    >
+      <AntApp>
+        <ErrorBoundary>
+          <DockInner />
+        </ErrorBoundary>
+      </AntApp>
+    </ConfigProvider>
+  );
+};
+
+export const App: React.FC = () => (
+  <ThemeProvider>
+    <ThemedRoot />
+  </ThemeProvider>
+);

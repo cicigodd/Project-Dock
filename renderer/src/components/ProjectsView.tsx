@@ -1,9 +1,20 @@
 import React, { useMemo, useState } from 'react';
+import { Input, Popconfirm, Switch, Tooltip } from 'antd';
 import {
   Play, Square, RotateCw, Plus, Search, Terminal, FolderOpen,
   FileText, Edit3, Trash2, ExternalLink, ChevronDown, ChevronRight,
-  Package, Hammer, Power, Layers
+  Package, Hammer
 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  MagneticPills,
+  NumberTicker,
+  SectionHeader,
+  StatCard,
+  TitaniumCard,
+  TitaniumEmpty
+} from '../ui';
 import { api, openFolder, openUrl } from '../api';
 import type { ProjectItem, RuntimeOverview } from '../types';
 
@@ -25,6 +36,13 @@ const ROLE_LABELS: Record<string, string> = {
   custom: '服务'
 };
 
+function statusBadge(status?: string) {
+  if (status === 'running') return <Badge tone="down" liveDot>运行中</Badge>;
+  if (status === 'starting' || status === 'partial') return <Badge tone="warn" liveDot>{status === 'partial' ? '部分运行' : '启动中'}</Badge>;
+  if (status === 'crashed' || status === 'error') return <Badge tone="up">异常</Badge>;
+  return <Badge tone="neutral">已停止</Badge>;
+}
+
 export const ProjectsView: React.FC<Props> = ({
   projects,
   runtimes,
@@ -39,10 +57,10 @@ export const ProjectsView: React.FC<Props> = ({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  const groups = useMemo(() => {
+  const groupOptions = useMemo(() => {
     const set = new Set<string>(['全部']);
     for (const p of projects) set.add(p.group || '默认分组');
-    return Array.from(set);
+    return Array.from(set).map((g) => ({ key: g, label: g }));
   }, [projects]);
 
   const filtered = useMemo(() => {
@@ -74,255 +92,278 @@ export const ProjectsView: React.FC<Props> = ({
     }
   };
 
-  const toggleExpand = (id: string) => {
-    setExpanded((prev) => ({ ...prev, [id]: prev[id] === undefined ? false : !prev[id] }));
+  const toggleExpand = (id: string, defaultOpen: boolean) => {
+    setExpanded((prev) => ({ ...prev, [id]: !(prev[id] ?? defaultOpen) }));
   };
 
   return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">项目管理</h1>
-          <div className="page-sub">支持 Python / Node / Java / Go / 前端及前后端分离项目一键编排与端口反查</div>
-        </div>
-        <button className="btn btn-primary" onClick={onCreateNew}>
-          <Plus size={16} /> 导入 / 新建项目
-        </button>
-      </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Hero Bento Overview */}
+      <TitaniumCard variant="hero" spotlight style={{ padding: '22px 24px' }}>
+        <SectionHeader
+          eyebrow="WORKSPACE · 项目母座控制台"
+          title="本地项目管理"
+          subtitle="一键编排 Python / Node / Java / Go / 前端及前后端分离项目，实时反查 Windows 监听端口"
+          rightSlot={
+            <Button variant="primary" icon={<Plus size={15} />} onClick={onCreateNew}>
+              导入 / 新建项目
+            </Button>
+          }
+        />
 
-      {/* KPI Cards */}
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">托管项目</div>
-          <div className="kpi-value">{projects.length}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">运行中服务</div>
-          <div className="kpi-value" style={{ color: 'var(--accent)' }}>{totalRunningServices}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">实时监听端口</div>
-          <div className="kpi-value" style={{ color: 'var(--primary)' }}>{totalActivePorts}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">已装隔离环境</div>
-          <div className="kpi-value">{runtimes?.installed?.length || 0}</div>
-        </div>
-      </div>
-
-      {/* Filter Bar */}
-      <div className="row" style={{ marginBottom: 14, justifyContent: 'space-between' }}>
-        <div className="row">
-          {groups.map((g) => (
-            <button
-              key={g}
-              className={`btn btn-sm ${group === g ? 'btn-primary' : ''}`}
-              onClick={() => setGroup(g)}
-            >
-              {g}
-            </button>
-          ))}
-        </div>
-        <div className="row" style={{ width: 260 }}>
-          <Search size={15} className="muted" />
-          <input
-            className="input"
-            style={{ flex: 1 }}
-            placeholder="搜索项目名、路径、命令..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+        <div className="dock-bento-kpi" style={{ marginBottom: 0 }}>
+          <StatCard
+            label="托管项目"
+            value={<NumberTicker value={projects.length} decimals={0} />}
+            subtext="含单服务与前后端分离"
+          />
+          <StatCard
+            label="运行中服务"
+            value={<NumberTicker value={totalRunningServices} decimals={0} />}
+            tone={totalRunningServices > 0 ? 'down' : 'default'}
+            subtext="进程树整树托管"
+          />
+          <StatCard
+            label="实时监听端口"
+            value={<NumberTicker value={totalActivePorts} decimals={0} />}
+            tone={totalActivePorts > 0 ? 'down' : 'default'}
+            subtext="OS 级 PID 树自动识别"
+          />
+          <StatCard
+            label="已装隔离环境"
+            value={<NumberTicker value={runtimes?.installed?.length || 0} decimals={0} />}
+            subtext="独立运行不污染本机"
           />
         </div>
+      </TitaniumCard>
+
+      {/* Filter & Search Bar */}
+      <div className="dock-between">
+        <MagneticPills
+          options={groupOptions}
+          value={group}
+          onChange={setGroup}
+          variant="white-pill"
+          size="sm"
+          ariaLabel="项目分组筛选"
+        />
+        <Input
+          allowClear
+          prefix={<Search size={14} style={{ color: 'var(--text-muted)' }} />}
+          placeholder="搜索项目名、路径、启动命令..."
+          style={{ width: 280 }}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
-      {/* Empty state */}
+      {/* Empty or Project Cards */}
       {filtered.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '44px 20px' }}>
-          <Layers size={36} className="muted" />
-          <h3 style={{ margin: '12px 0 6px' }}>还没有托管的项目</h3>
-          <p className="muted" style={{ margin: '0 0 16px' }}>
-            点击「导入 / 新建项目」，选择任意本地代码文件夹即可自动识别单项目或前后端分离结构，并按需拉取独立运行环境。
-          </p>
-          <button className="btn btn-primary" onClick={onCreateNew}>
-            <Plus size={15} /> 立即导入第一个项目
-          </button>
-        </div>
+        <TitaniumCard style={{ padding: '28px 20px' }}>
+          <TitaniumEmpty
+            title="还没有托管的项目"
+            description="点击「导入 / 新建项目」，选择任意本地代码目录即可按特征文件自动识别单项目或前后端分离架构，并一键拉取缺失的独立运行环境。"
+            action={
+              <Button variant="primary" icon={<Plus size={15} />} onClick={onCreateNew}>
+                立即导入第一个项目
+              </Button>
+            }
+          />
+        </TitaniumCard>
       ) : (
-        <div className="project-list">
-          {filtered.map((proj) => {
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {filtered.map((proj, pIdx) => {
             const isMulti = proj.services.length > 1;
             const isExpanded = expanded[proj.id] ?? isMulti;
             const anyRunning = (proj.runningServices || 0) > 0 || proj.status === 'starting';
 
             return (
-              <div key={proj.id} className="project-card">
-                <div className="project-header">
-                  <div className="row" style={{ minWidth: 0, flex: 1 }}>
-                    <button
-                      className="btn btn-sm btn-icon"
-                      onClick={() => toggleExpand(proj.id)}
-                      title="展开/收起服务列表"
+              <TitaniumCard key={proj.id} staggerIndex={pIdx} style={{ padding: '16px 20px' }}>
+                <div className="dock-between">
+                  <div className="dock-row" style={{ flex: 1, minWidth: 260 }}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      style={{ padding: '4px 6px' }}
+                      onClick={() => toggleExpand(proj.id, isMulti)}
+                      aria-label="展开或收起服务列表"
                     >
                       {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                    </button>
-                    <span className={`status-dot ${proj.status || 'stopped'}`} />
+                    </Button>
                     <div style={{ minWidth: 0 }}>
-                      <div className="row" style={{ gap: 6 }}>
-                        <strong style={{ fontSize: 15 }}>{proj.name}</strong>
-                        <span className="pill">{proj.group}</span>
-                        {isMulti && <span className="pill pill-rt">前后端 / {proj.services.length} 服务</span>}
-                        {proj.autoStart && <span className="pill" style={{ color: 'var(--accent)' }}>开机自启</span>}
+                      <div className="dock-row" style={{ gap: 7 }}>
+                        <span style={{ fontWeight: 800, fontSize: 15.5, color: 'var(--text-primary)' }}>
+                          {proj.name}
+                        </span>
+                        {statusBadge(proj.status)}
+                        <Badge tone="neutral">{proj.group}</Badge>
+                        {isMulti && <Badge tone="info">前后端 · {proj.services.length} 服务</Badge>}
                       </div>
-                      <div className="muted mono" style={{ fontSize: 11.5, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div
+                        className="dock-mono"
+                        style={{
+                          fontSize: 11.5,
+                          color: 'var(--text-muted)',
+                          marginTop: 3,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}
+                      >
                         {proj.rootDir}
                       </div>
                     </div>
                   </div>
 
                   {/* Live detected port pills */}
-                  <div className="row">
+                  <div className="dock-row">
                     {(proj.ports || []).map((pt) => (
-                      <button
-                        key={`${pt.serviceId}-${pt.port}`}
-                        className="pill pill-port"
-                        onClick={() => openUrl(pt.url)}
-                        title={`打开 ${pt.url} (${pt.processName}, PID ${pt.pid})`}
-                      >
-                        {pt.role ? `${ROLE_LABELS[pt.role] || ''} ` : ''}:{pt.port}
-                        <ExternalLink size={11} />
-                      </button>
+                      <Tooltip key={`${pt.serviceId}-${pt.port}`} title={`打开 ${pt.url} (${pt.processName}, PID ${pt.pid})`}>
+                        <button className="dock-port-pill" onClick={() => openUrl(pt.url)}>
+                          {pt.role ? `${ROLE_LABELS[pt.role] || ''} ` : ''}:{pt.port}
+                          <ExternalLink size={11} />
+                        </button>
+                      </Tooltip>
                     ))}
                   </div>
 
-                  {/* Project-level actions */}
-                  <div className="row">
+                  {/* Project actions */}
+                  <div className="dock-row">
                     {!anyRunning ? (
-                      <button
-                        className="btn btn-sm btn-success"
-                        disabled={busyKey === `start:${proj.id}`}
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={busyKey === `start:${proj.id}`}
+                        icon={<Play size={13} />}
                         onClick={() => runAction(`start:${proj.id}`, () => api.startProject(proj.id), `已启动 ${proj.name}`)}
                       >
-                        <Play size={13} /> {isMulti ? '一键全启' : '启动'}
-                      </button>
+                        {isMulti ? '一键全启' : '启动'}
+                      </Button>
                     ) : (
                       <>
-                        <button
-                          className="btn btn-sm btn-danger"
-                          disabled={busyKey === `stop:${proj.id}`}
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          loading={busyKey === `stop:${proj.id}`}
+                          icon={<Square size={13} />}
                           onClick={() => runAction(`stop:${proj.id}`, () => api.stopProject(proj.id), `已停止 ${proj.name}`)}
                         >
-                          <Square size={13} /> {isMulti ? '全部停止' : '停止'}
-                        </button>
-                        <button
-                          className="btn btn-sm"
-                          disabled={busyKey === `restart:${proj.id}`}
+                          {isMulti ? '全部停止' : '停止'}
+                        </Button>
+                        <Button
+                          variant="soft"
+                          size="sm"
+                          loading={busyKey === `restart:${proj.id}`}
+                          icon={<RotateCw size={13} />}
                           onClick={() => runAction(`restart:${proj.id}`, () => api.restartProject(proj.id), `已重启 ${proj.name}`)}
                         >
-                          <RotateCw size={13} /> 重启
-                        </button>
+                          重启
+                        </Button>
                       </>
                     )}
-                    <button
-                      className="btn btn-sm"
-                      title="切换随母座开机自启"
-                      onClick={() =>
-                        runAction(
-                          `auto:${proj.id}`,
-                          () => api.saveProject({ ...proj, autoStart: !proj.autoStart }),
-                          proj.autoStart ? '已关闭开机自启' : '已开启开机自启'
-                        )
-                      }
-                    >
-                      <Power size={13} color={proj.autoStart ? '#10b981' : undefined} />
-                    </button>
-                    <button className="btn btn-sm" onClick={() => onOpenLogs(proj.id, null)} title="查看实时日志">
-                      <FileText size={13} /> 日志
-                    </button>
-                    <button className="btn btn-sm btn-icon" onClick={() => openFolder(proj.rootDir)} title="打开目录">
-                      <FolderOpen size={13} />
-                    </button>
-                    <button className="btn btn-sm btn-icon" onClick={() => onEditProject(proj)} title="编辑项目">
-                      <Edit3 size={13} />
-                    </button>
-                    <button
-                      className="btn btn-sm btn-icon btn-danger"
-                      title="移除项目（不会删除源码）"
-                      onClick={() => {
-                        if (window.confirm(`确定从母座移除「${proj.name}」吗？（不会删除硬盘代码文件）`)) {
-                          runAction(`del:${proj.id}`, () => api.deleteProject(proj.id), '已移除项目');
+
+                    <Tooltip title="开机随母座自启">
+                      <Switch
+                        size="small"
+                        checked={proj.autoStart}
+                        onChange={(checked) =>
+                          runAction(
+                            `auto:${proj.id}`,
+                            () => api.saveProject({ ...proj, autoStart: checked }),
+                            checked ? '已开启随母座自启' : '已关闭随母座自启'
+                          )
                         }
-                      }}
+                      />
+                    </Tooltip>
+
+                    <Button variant="soft" size="sm" icon={<FileText size={13} />} onClick={() => onOpenLogs(proj.id, null)}>
+                      日志
+                    </Button>
+                    <Tooltip title="打开目录">
+                      <Button variant="ghost" size="sm" style={{ padding: '4px 7px' }} onClick={() => openFolder(proj.rootDir)}>
+                        <FolderOpen size={14} />
+                      </Button>
+                    </Tooltip>
+                    <Tooltip title="编辑配置">
+                      <Button variant="ghost" size="sm" style={{ padding: '4px 7px' }} onClick={() => onEditProject(proj)}>
+                        <Edit3 size={14} />
+                      </Button>
+                    </Tooltip>
+                    <Popconfirm
+                      title={`移除「${proj.name}」？`}
+                      description="仅从母座移除配置，不会删除磁盘上的任何项目源码。"
+                      okText="确认移除"
+                      cancelText="取消"
+                      onConfirm={() => runAction(`del:${proj.id}`, () => api.deleteProject(proj.id), '已移除项目')}
                     >
-                      <Trash2 size={13} />
-                    </button>
+                      <Button variant="ghost" size="sm" style={{ padding: '4px 7px', color: 'var(--tone-up)' }}>
+                        <Trash2 size={14} />
+                      </Button>
+                    </Popconfirm>
                   </div>
                 </div>
 
                 {/* Expanded service rows */}
                 {isExpanded && (
-                  <div className="services-box">
+                  <div className="dock-services-panel">
                     {proj.services.map((svc) => {
                       const st = svc.runtimeState;
                       const running = st?.status === 'running' || st?.status === 'starting';
                       return (
-                        <div key={svc.id} className="service-row">
-                          <div className="row" style={{ minWidth: 0, flex: 1 }}>
-                            <span className={`status-dot ${st?.status || 'stopped'}`} />
-                            <span className="pill">{ROLE_LABELS[svc.role] || svc.role}</span>
-                            <strong>{svc.name}</strong>
+                        <div key={svc.id} className="dock-service-item">
+                          <div className="dock-row" style={{ flex: 1, minWidth: 240 }}>
+                            {statusBadge(st?.status)}
+                            <Badge tone="neutral">{ROLE_LABELS[svc.role] || svc.role}</Badge>
+                            <strong style={{ color: 'var(--text-primary)' }}>{svc.name}</strong>
                             {svc.mode === 'static' ? (
-                              <span className="pill pill-static">静态托管 · {svc.staticDir}</span>
+                              <Badge tone="info">静态反代 · {svc.staticDir}</Badge>
                             ) : (
-                              <span className="muted mono" style={{ fontSize: 12 }}>
+                              <span className="dock-mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                                 {svc.command || '(未配置命令)'}
                               </span>
                             )}
                             {svc.runtimes.map((r) => (
-                              <span key={`${r.type}@${r.version}`} className="pill pill-rt">
+                              <Badge key={`${r.type}@${r.version}`} tone="info">
                                 {r.type}@{r.version}
-                              </span>
+                              </Badge>
                             ))}
                             {(st?.ports || []).map((p) => (
-                              <button
-                                key={p.port}
-                                className="pill pill-port"
-                                onClick={() => openUrl(p.url)}
-                              >
+                              <button key={p.port} className="dock-port-pill" onClick={() => openUrl(p.url)}>
                                 :{p.port} <ExternalLink size={10} />
                               </button>
                             ))}
                             {st?.lastError && (
-                              <span style={{ color: 'var(--danger)', fontSize: 12 }}>{st.lastError}</span>
+                              <span style={{ color: 'var(--tone-up)', fontSize: 12 }}>{st.lastError}</span>
                             )}
                           </div>
 
-                          <div className="row">
+                          <div className="dock-row">
                             {!running ? (
-                              <button
-                                className="btn btn-sm btn-success"
-                                disabled={busyKey === `s:${proj.id}:${svc.id}`}
-                                onClick={() =>
-                                  runAction(`s:${proj.id}:${svc.id}`, () => api.startProject(proj.id, svc.id))
-                                }
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                loading={busyKey === `s:${proj.id}:${svc.id}`}
+                                icon={<Play size={12} />}
+                                onClick={() => runAction(`s:${proj.id}:${svc.id}`, () => api.startProject(proj.id, svc.id))}
                               >
-                                <Play size={12} /> 启动
-                              </button>
+                                启动
+                              </Button>
                             ) : (
-                              <button
-                                className="btn btn-sm btn-danger"
-                                disabled={busyKey === `x:${proj.id}:${svc.id}`}
-                                onClick={() =>
-                                  runAction(`x:${proj.id}:${svc.id}`, () => api.stopProject(proj.id, svc.id))
-                                }
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                loading={busyKey === `x:${proj.id}:${svc.id}`}
+                                icon={<Square size={12} />}
+                                onClick={() => runAction(`x:${proj.id}:${svc.id}`, () => api.stopProject(proj.id, svc.id))}
                               >
-                                <Square size={12} /> 停止
-                              </button>
+                                停止
+                              </Button>
                             )}
                             {svc.installCommand && (
-                              <button
-                                className="btn btn-sm"
-                                title={`安装依赖: ${svc.installCommand}`}
-                                disabled={busyKey === `inst:${proj.id}:${svc.id}`}
+                              <Button
+                                variant="soft"
+                                size="sm"
+                                loading={busyKey === `inst:${proj.id}:${svc.id}`}
+                                icon={<Package size={12} />}
                                 onClick={() => {
                                   onOpenLogs(proj.id, svc.id);
                                   runAction(
@@ -332,14 +373,15 @@ export const ProjectsView: React.FC<Props> = ({
                                   );
                                 }}
                               >
-                                <Package size={12} /> 装依赖
-                              </button>
+                                装依赖
+                              </Button>
                             )}
                             {svc.buildCommand && (
-                              <button
-                                className="btn btn-sm"
-                                title={`打包构建: ${svc.buildCommand}`}
-                                disabled={busyKey === `bld:${proj.id}:${svc.id}`}
+                              <Button
+                                variant="soft"
+                                size="sm"
+                                loading={busyKey === `bld:${proj.id}:${svc.id}`}
+                                icon={<Hammer size={12} />}
                                 onClick={() => {
                                   onOpenLogs(proj.id, svc.id);
                                   runAction(
@@ -349,30 +391,29 @@ export const ProjectsView: React.FC<Props> = ({
                                   );
                                 }}
                               >
-                                <Hammer size={12} /> Build
-                              </button>
+                                Build
+                              </Button>
                             )}
                             {svc.mode === 'process' && (
-                              <button
-                                className="btn btn-sm"
-                                title="打开已注入该项目独立隔离环境的终端"
-                                onClick={() =>
-                                  runAction(`term:${proj.id}:${svc.id}`, () => api.openTerminal(proj.id, svc.id))
-                                }
+                              <Button
+                                variant="soft"
+                                size="sm"
+                                icon={<Terminal size={12} />}
+                                onClick={() => runAction(`term:${proj.id}:${svc.id}`, () => api.openTerminal(proj.id, svc.id))}
                               >
-                                <Terminal size={12} /> 隔离终端
-                              </button>
+                                隔离终端
+                              </Button>
                             )}
-                            <button className="btn btn-sm" onClick={() => onOpenLogs(proj.id, svc.id)}>
+                            <Button variant="ghost" size="sm" onClick={() => onOpenLogs(proj.id, svc.id)}>
                               日志
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 )}
-              </div>
+              </TitaniumCard>
             );
           })}
         </div>

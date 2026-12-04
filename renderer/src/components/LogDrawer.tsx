@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Input, Select } from 'antd';
 import { X, Trash2, Copy } from 'lucide-react';
+import { Button, MagneticPills } from '../ui';
 import type { LogEntry, ProjectItem } from '../types';
 
 interface Props {
@@ -25,6 +27,14 @@ export const LogDrawer: React.FC<Props> = ({
   const [grep, setGrep] = useState('');
   const bodyRef = useRef<HTMLDivElement>(null);
 
+  const tabOptions = useMemo(() => {
+    if (!project) return [];
+    return [
+      { key: '__all__', label: '全部合并' },
+      ...project.services.map((s) => ({ key: s.id, label: s.name }))
+    ];
+  }, [project]);
+
   const visibleLogs = logs.filter((l) => {
     if (activeServiceId && l.serviceId !== activeServiceId) return false;
     if (streamFilter !== 'all' && l.stream !== streamFilter) return false;
@@ -41,70 +51,67 @@ export const LogDrawer: React.FC<Props> = ({
   if (!project) return null;
 
   return (
-    <div className="log-drawer">
-      <div className="log-drawer-header">
-        <div className="row">
-          <strong style={{ color: '#f8fafc', fontSize: 13 }}>实时日志 · {project.name}</strong>
-          <button
-            className={`btn btn-sm ${activeServiceId === null ? 'btn-primary' : ''}`}
-            onClick={() => onSelectService(null)}
-          >
-            全部合并
-          </button>
-          {project.services.map((s) => (
-            <button
-              key={s.id}
-              className={`btn btn-sm ${activeServiceId === s.id ? 'btn-primary' : ''}`}
-              onClick={() => onSelectService(s.id)}
-            >
-              {s.name}
-            </button>
-          ))}
+    <div className="dock-log-drawer">
+      <div className="dock-log-head">
+        <div className="dock-row">
+          <strong style={{ color: 'var(--text-primary)', fontSize: 13 }}>实时日志 · {project.name}</strong>
+          <MagneticPills
+            options={tabOptions}
+            value={activeServiceId || '__all__'}
+            onChange={(k) => onSelectService(k === '__all__' ? null : k)}
+            variant="white-pill"
+            size="sm"
+            ariaLabel="切换服务日志"
+          />
         </div>
 
-        <div className="row">
-          <select
-            className="select"
-            style={{ width: 92, padding: '4px 6px', fontSize: 12 }}
+        <div className="dock-row">
+          <Select
+            size="small"
+            style={{ width: 96 }}
             value={streamFilter}
-            onChange={(e) => setStreamFilter(e.target.value as any)}
-          >
-            <option value="all">全部流</option>
-            <option value="stdout">stdout</option>
-            <option value="stderr">仅错误</option>
-          </select>
-          <input
-            className="input"
-            style={{ width: 150, padding: '4px 8px', fontSize: 12 }}
+            onChange={(v) => setStreamFilter(v)}
+            options={[
+              { value: 'all', label: '全部流' },
+              { value: 'stdout', label: 'stdout' },
+              { value: 'stderr', label: '仅错误' }
+            ]}
+          />
+          <Input
+            size="small"
+            allowClear
+            style={{ width: 165 }}
             placeholder="过滤关键词..."
             value={grep}
             onChange={(e) => setGrep(e.target.value)}
           />
-          <button
-            className="btn btn-sm"
+          <Button
+            variant="soft"
+            size="sm"
+            icon={<Copy size={12} />}
             onClick={async () => {
               await navigator.clipboard.writeText(visibleLogs.map((l) => `[${l.serviceId}] ${l.text}`).join('\n'));
               notify('已复制当前日志');
             }}
           >
-            <Copy size={12} /> 复制
-          </button>
-          <button className="btn btn-sm" onClick={onClear}>
-            <Trash2 size={12} /> 清空
-          </button>
-          <button className="btn btn-sm btn-icon" onClick={onClose}>
+            复制
+          </Button>
+          <Button variant="soft" size="sm" icon={<Trash2 size={12} />} onClick={onClear}>
+            清空
+          </Button>
+          <Button variant="ghost" size="sm" style={{ padding: '4px 6px' }} onClick={onClose}>
             <X size={14} />
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="log-body" ref={bodyRef}>
+      <div className="dock-log-body" ref={bodyRef}>
         {visibleLogs.length === 0 ? (
-          <div className="muted">暂无日志输出...</div>
+          <div style={{ color: '#64748b' }}>暂无日志输出...</div>
         ) : (
           visibleLogs.map((l, idx) => (
-            <div key={idx} className={l.stream === 'stderr' ? 'log-line-err' : undefined}>
-              <span className="log-line-meta">
+            <div key={idx} className={l.stream === 'stderr' ? 'dock-log-err' : undefined}>
+              <span className="dock-log-meta">
                 {new Date(l.ts).toLocaleTimeString()} [{l.serviceId}]
               </span>
               {l.text}
