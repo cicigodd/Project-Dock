@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Input, Select, Switch, Table } from 'antd';
-import { RefreshCw, ExternalLink, Copy, Check, FolderOpen, Shield, Cpu } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Input, Modal, Select, Switch, Table } from 'antd';
+import { RefreshCw, ExternalLink, Copy, Check, FolderOpen, Shield, Cpu, Download, Upload, ArrowRightLeft } from 'lucide-react';
 import { Badge, Button, SectionHeader, TitaniumCard } from '../ui';
 import { api, openUrl, pickFolder } from '../api';
 import type { DockSettings, McpAuditEntry, McpInfo, PortInspectItem } from '../types';
@@ -238,10 +238,24 @@ export const McpView: React.FC<{
 export const SettingsView: React.FC<{
   settings: DockSettings | null;
   onUpdateSettings: (patch: Partial<DockSettings>) => Promise<void>;
+  onRefreshAll: () => Promise<void>;
   notify: (m: string, err?: boolean) => void;
-}> = ({ settings, onUpdateSettings, notify }) => {
+}> = ({ settings, onUpdateSettings, onRefreshAll, notify }) => {
   const [runtimesDir, setRuntimesDir] = useState(settings?.runtimesDir || '');
   const [port, setPort] = useState(String(settings?.port || 18080));
+
+  // Migration state
+  const [includeSecrets, setIncludeSecrets] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [pendingBundle, setPendingBundle] = useState<Record<string, unknown> | null>(null);
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof api.previewMigration>>['preview'] | null>(null);
+  const [pathFrom, setPathFrom] = useState('');
+  const [pathTo, setPathTo] = useState('');
+  const [conflictStrategy, setConflictStrategy] = useState<'overwrite' | 'skip'>('overwrite');
+  const [importSettingsFlag, setImportSettingsFlag] = useState(true);
+  const [autoInstallRts, setAutoInstallRts] = useState(true);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (settings) {
@@ -249,6 +263,78 @@ export const SettingsView: React.FC<{
       setPort(String(settings.port));
     }
   }, [settings]);
+
+  const handleExportMigration = async () => {
+    setExporting(true);
+    try {
+      const { bundle } = await api.exportMigration(includeSecrets);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `project-dock-migration-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notify('迁移配置文件已导出');
+    } catch (err: any) {
+      notify(err.message || '导出失败', true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const runPreview = async (bundle: Record<string, unknown>, from: string, to: string) => {
+    const replacements = from.trim() && to.trim() ? [{ from: from.trim(), to: to.trim() }] : [];
+    const res = await api.previewMigration(bundle, replacements);
+    setPreview(res.preview);
+  };
+
+  const handleFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await api.previewMigration(parsed, []);
+      setPendingBundle(parsed);
+      setPreview(res.preview);
+      setPathFrom(res.preview.sourceUserHome || '');
+      setPathTo('');
+    } catch (err: any) {
+      notify(err.message || '解析迁移文件失败', true);
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!pendingBundle) return;
+    setImporting(true);
+    try {
+      const replacements = pathFrom.trim() && pathTo.trim() ? [{ from: pathFrom.trim(), to: pathTo.trim() }] : [];
+      const res = await api.importMigration({
+        bundle: pendingBundle,
+        pathReplacements: replacements,
+        conflictStrategy,
+        importSettings: importSettingsFlag,
+        autoInstallMissingRuntimes: autoInstallRts
+      });
+      const dlHint =
+        res.startedRuntimeDownloads.length > 0
+          ? `，并已开始下载 ${res.startedRuntimeDownloads.length} 个缺失运行环境`
+          : '';
+      notify(`迁移完成：导入 ${res.importedCount} 个项目（跳过 ${res.skippedCount} 个）${dlHint}`);
+      setPendingBundle(null);
+      setPreview(null);
+      await onRefreshAll();
+    } catch (err: any) {
+      notify(err.message || '导入失败', true);
+    } finally {
+      setImporting(false);
+    }
+  };
 
   if (!settings) return null;
 
@@ -360,6 +446,210 @@ export const SettingsView: React.FC<{
           </div>
         </div>
       </TitaniumCard>
+
+      {/* Cross-computer Migration Export & Import */}
+      <TitaniumCard style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="dock-between">
+          <div>
+            <div className="dock-row">
+              <ArrowRightLeft size={16} style={{ color: 'var(--text-primary)' }} />
+              <strong style={{ fontSize: 15.5, color: 'var(--text-primary)' }}>跨电脑迁移 · 导出与导入</strong>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+              换电脑时导出项目编排、运行环境清单与设置，在新电脑一键导入（支持自动替换盘符/用户名路径，并自动下载缺失隔离环境）
+            </div>
+          </div>
+        </div>
+
+        <div className="dock-form-grid">
+          <div className="dock-runtime-tile">
+            <strong style={{ color: 'var(--text-primary)' }}>1. 在旧电脑导出迁移包</strong>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              导出所有项目配置、前后端服务编排、所需运行环境清单与偏好设置（不包含大体积运行环境包与 venv）。
+            </div>
+            <div className="dock-row" style={{ marginTop: 4 }}>
+              <Switch size="small" checked={includeSecrets} onChange={setIncludeSecrets} />
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>包含敏感环境变量与 MCP Token（默认脱敏）</span>
+            </div>
+            <div style={{ marginTop: 'auto', paddingTop: 6 }}>
+              <Button variant="primary" size="sm" loading={exporting} icon={<Download size={14} />} onClick={handleExportMigration}>
+                导出迁移配置 (.json)
+              </Button>
+            </div>
+          </div>
+
+          <div className="dock-runtime-tile">
+            <strong style={{ color: 'var(--text-primary)' }}>2. 在新电脑导入迁移包</strong>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              选择旧电脑导出的 JSON 文件，可先预览并批量替换项目根路径前缀，再一键恢复所有项目并拉取缺失的隔离运行环境。
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={handleFileChosen}
+            />
+            <div style={{ marginTop: 'auto', paddingTop: 6 }}>
+              <Button variant="soft" size="sm" icon={<Upload size={14} />} onClick={() => fileInputRef.current?.click()}>
+                选择迁移文件并预览 (.json)
+              </Button>
+            </div>
+          </div>
+        </div>
+      </TitaniumCard>
+
+      {/* Migration Import Preview Modal */}
+      <Modal
+        open={Boolean(pendingBundle && preview)}
+        width={820}
+        title="导入跨电脑迁移包 · 预览与路径映射"
+        onCancel={() => {
+          setPendingBundle(null);
+          setPreview(null);
+        }}
+        footer={
+          <div className="dock-row" style={{ justifyContent: 'flex-end' }}>
+            <Button
+              variant="soft"
+              onClick={() => {
+                setPendingBundle(null);
+                setPreview(null);
+              }}
+            >
+              取消
+            </Button>
+            <Button variant="primary" loading={importing} onClick={handleConfirmImport}>
+              确认导入 ({preview?.projectsCount || 0} 个项目)
+            </Button>
+          </div>
+        }
+        styles={{ body: { maxHeight: '72vh', overflowY: 'auto' } }}
+      >
+        {preview && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}>
+            <div className="dock-row">
+              <Badge tone="info">共 {preview.projectsCount} 个项目</Badge>
+              {preview.conflictCount > 0 && <Badge tone="warn">同名冲突 {preview.conflictCount} 个</Badge>}
+              {preview.missingDirCount > 0 && <Badge tone="warn">本机路径待核对 {preview.missingDirCount} 个</Badge>}
+              {preview.missingRuntimes.length > 0 && (
+                <Badge tone="warn">缺失隔离环境 {preview.missingRuntimes.length} 个</Badge>
+              )}
+              {preview.exportedAt && (
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  导出时间：{new Date(preview.exportedAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+
+            {/* Path prefix remapping */}
+            <TitaniumCard style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <strong style={{ fontSize: 13 }}>路径前缀批量替换（可选：新电脑用户名或盘符不同时使用）</strong>
+              <div className="dock-row">
+                <Input
+                  className="dock-mono"
+                  style={{ flex: 1 }}
+                  placeholder="旧电脑路径前缀，如 C:\Users\oldname"
+                  value={pathFrom}
+                  onChange={(e) => setPathFrom(e.target.value)}
+                />
+                <span style={{ color: 'var(--text-muted)' }}>→</span>
+                <Input
+                  className="dock-mono"
+                  style={{ flex: 1 }}
+                  placeholder="新电脑路径前缀，如 D:\code"
+                  value={pathTo}
+                  onChange={(e) => setPathTo(e.target.value)}
+                />
+                <Button
+                  variant="soft"
+                  size="sm"
+                  icon={<FolderOpen size={13} />}
+                  onClick={async () => {
+                    const picked = await pickFolder(pathTo || undefined);
+                    if (picked && pendingBundle) {
+                      setPathTo(picked);
+                      await runPreview(pendingBundle, pathFrom, picked);
+                    }
+                  }}
+                >
+                  选目录
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => pendingBundle && runPreview(pendingBundle, pathFrom, pathTo)}
+                >
+                  刷新预览
+                </Button>
+              </div>
+            </TitaniumCard>
+
+            {/* Missing runtimes alert */}
+            {preview.missingRuntimes.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                message="检测到目标电脑尚未安装以下隔离运行环境"
+                description={
+                  <div className="dock-between" style={{ marginTop: 6 }}>
+                    <div className="dock-row">
+                      {preview.missingRuntimes.map((r) => (
+                        <Badge key={r.key} tone="warn">{r.key}</Badge>
+                      ))}
+                    </div>
+                    <div className="dock-row">
+                      <Switch size="small" checked={autoInstallRts} onChange={setAutoInstallRts} />
+                      <span style={{ fontSize: 12 }}>导入后自动后台下载全部缺失环境</span>
+                    </div>
+                  </div>
+                }
+              />
+            )}
+
+            <Table
+              size="small"
+              rowKey="id"
+              pagination={false}
+              dataSource={preview.projects}
+              columns={[
+                { title: '项目', dataIndex: 'name', width: 150, render: (v, r) => <strong>{v} ({r.servicesCount} 服务)</strong> },
+                { title: '导入后根目录', dataIndex: 'newRootDir', render: (v) => <span className="dock-mono" style={{ fontSize: 11.5 }}>{v}</span> },
+                {
+                  title: '检查',
+                  width: 155,
+                  render: (_, r) => (
+                    <div className="dock-row" style={{ gap: 4 }}>
+                      <Badge tone={r.existsOnDisk ? 'down' : 'warn'}>{r.existsOnDisk ? '目录存在' : '目录未找到'}</Badge>
+                      {r.conflict && <Badge tone="warn">已存在</Badge>}
+                    </div>
+                  )
+                }
+              ]}
+            />
+
+            <div className="dock-between">
+              <div className="dock-row">
+                <span style={{ fontSize: 12.5 }}>同名项目冲突处理：</span>
+                <Select
+                  size="small"
+                  style={{ width: 145 }}
+                  value={conflictStrategy}
+                  onChange={(v) => setConflictStrategy(v)}
+                  options={[
+                    { value: 'overwrite', label: '覆盖同名项目' },
+                    { value: 'skip', label: '跳过已存在项目' }
+                  ]}
+                />
+              </div>
+              <div className="dock-row">
+                <Switch size="small" checked={importSettingsFlag} onChange={setImportSettingsFlag} />
+                <span style={{ fontSize: 12.5 }}>同时恢复面板设置（镜像源/主题等）</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

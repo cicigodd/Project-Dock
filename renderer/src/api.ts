@@ -110,7 +110,50 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(patch)
     }),
-  getMcpInfo: () => request<McpInfo>('/api/mcp/info')
+  getMcpInfo: () => request<McpInfo>('/api/mcp/info'),
+  exportMigration: (includeSecrets = false) =>
+    request<{ bundle: Record<string, unknown> }>(`/api/migration/export?includeSecrets=${includeSecrets ? '1' : '0'}`),
+  previewMigration: (bundle: Record<string, unknown>, pathReplacements: { from: string; to: string }[] = []) =>
+    request<{
+      preview: {
+        exportedAt: string | null;
+        sourceUserHome: string;
+        includeSecrets: boolean;
+        projectsCount: number;
+        conflictCount: number;
+        missingDirCount: number;
+        projects: {
+          id: string;
+          name: string;
+          servicesCount: number;
+          oldRootDir: string;
+          newRootDir: string;
+          existsOnDisk: boolean;
+          conflict: boolean;
+        }[];
+        missingRuntimes: { type: string; version: string; key: string }[];
+        hasSettings: boolean;
+      };
+    }>('/api/migration/preview', {
+      method: 'POST',
+      body: JSON.stringify({ bundle, pathReplacements })
+    }),
+  importMigration: (payload: {
+    bundle: Record<string, unknown>;
+    pathReplacements: { from: string; to: string }[];
+    conflictStrategy: 'overwrite' | 'skip';
+    importSettings: boolean;
+    autoInstallMissingRuntimes: boolean;
+  }) =>
+    request<{
+      importedCount: number;
+      skippedCount: number;
+      settingsImported: boolean;
+      startedRuntimeDownloads: string[];
+    }>('/api/migration/import', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
 };
 
 export function openUrl(url: string) {

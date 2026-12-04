@@ -10,6 +10,11 @@ import { PortScanner } from './port-scanner.mjs';
 import { ProcessManager } from './process-manager.mjs';
 import { detectProjectDirectory } from './project-detector.mjs';
 import { createDockMcpServer } from './mcp-server.mjs';
+import {
+  applyMigrationBundle,
+  exportMigrationBundle,
+  previewMigrationBundle
+} from './migration.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MAX_AUDIT_ENTRIES = 100;
@@ -383,6 +388,33 @@ export class DockDaemon {
         }
         const settings = await this.store.updateSettings(body);
         return sendJson(res, 200, { settings });
+      }
+
+      // --- Migration Export / Preview / Import ---
+      if (method === 'GET' && p === '/api/migration/export') {
+        const includeSecrets = urlObj.searchParams.get('includeSecrets') === '1';
+        const bundle = exportMigrationBundle(this.store, { includeSecrets });
+        return sendJson(res, 200, { bundle });
+      }
+
+      if (method === 'POST' && p === '/api/migration/preview') {
+        const body = await readJsonBody(req);
+        const preview = await previewMigrationBundle(body.bundle, this.store, this.runtimeManager, {
+          pathReplacements: body.pathReplacements || []
+        });
+        return sendJson(res, 200, { preview });
+      }
+
+      if (method === 'POST' && p === '/api/migration/import') {
+        const body = await readJsonBody(req);
+        const result = await applyMigrationBundle(body.bundle, this.store, this.runtimeManager, {
+          pathReplacements: body.pathReplacements || [],
+          conflictStrategy: body.conflictStrategy || 'overwrite',
+          importSettings: body.importSettings !== false,
+          autoInstallMissingRuntimes: Boolean(body.autoInstallMissingRuntimes)
+        });
+        this.broadcast('projects-changed', { migrated: true });
+        return sendJson(res, 200, result);
       }
 
       // --- MCP Info ---

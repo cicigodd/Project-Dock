@@ -311,3 +311,103 @@ s.listen(0, '127.0.0.1', () => console.log('BACKEND_READY:' + s.address().port))
     await fs.rm(projDir, { recursive: true, force: true });
   }
 });
+
+test('Migration export, path-prefix remapping preview, and conflict-aware import', async () => {
+  const srcData = await makeTempDir('mig-src');
+  const dstData = await makeTempDir('mig-dst');
+  const dstProjRoot = await makeTempDir('mig-target-proj');
+  const srcDaemon = new DockDaemon({ dataDir: srcData });
+  const dstDaemon = new DockDaemon({ dataDir: dstData });
+
+  try {
+    const srcInfo = await srcDaemon.start({ port: 0, host: '127.0.0.1' });
+    const dstInfo = await dstDaemon.start({ port: 0, host: '127.0.0.1' });
+
+    await srcDaemon.store.upsertProject({
+      id: 'shop-app',
+      name: 'Shop App',
+      rootDir: 'C:\\Users\\olduser\\code\\shop-app',
+      services: [
+        {
+          id: 'api',
+          name: 'API',
+          role: 'backend',
+          cwd: 'backend',
+          mode: 'process',
+          command: 'python main.py',
+          runtimes: [{ type: 'python', version: '3.11.11' }],
+          env: { API_SECRET: 'top-secret', PORT: '8000' }
+        }
+      ]
+    });
+
+    // 1. Export without secrets -> API_SECRET must be masked
+    const expMasked = await (await fetch(`${srcInfo.url}/api/migration/export?includeSecrets=0`)).json();
+    assert.equal(expMasked.bundle.schema, 'project-dock-migration/v1');
+    assert.equal(expMasked.bundle.projects[0].services[0].env.API_SECRET, '***REDACTED***');
+    assert.equal(expMasked.bundle.projects[0].services[0].env.PORT, '8000');
+
+    // 2. Export with secrets -> API_SECRET preserved
+    const expFull = await (await fetch(`${srcInfo.url}/api/migration/export?includeSecrets=1`)).json();
+    assert.equal(expFull.bundle.projects[0].services[0].env.API_SECRET, 'top-secret');
+
+    // 3. Preview on destination with Windows path-prefix remapping
+    const newShopDir = path.join(dstProjRoot, 'shop-app');
+    await fs.mkdir(newShopDir, { recursive: true });
+
+    const prevRes = await (
+      await fetch(`${dstInfo.url}/api/migration/preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bundle: expFull.bundle,
+          pathReplacements: [{ from: 'C:\\Users\\olduser\\code', to: dstProjRoot }]
+        })
+      })
+    ).json();
+
+    assert.equal(prevRes.preview.projectsCount, 1);
+    assert.equal(prevRes.preview.projects[0].newRootDir, newShopDir);
+    assert.equal(prevRes.preview.projects[0].existsOnDisk, true);
+    assert.equal(prevRes.preview.missingRuntimes[0].key, 'python@3.11.11');
+
+    // 4. Import into destination & verify skip conflict strategy on second import
+    const imp1 = await (
+      await fetch(`${dstInfo.url}/api/migration/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bundle: expFull.bundle,
+          pathReplacements: [{ from: 'C:\\Users\\olduser\\code', to: dstProjRoot }],
+          conflictStrategy: 'overwrite',
+          importSettings: true,
+          autoInstallMissingRuntimes: false
+        })
+      })
+    ).json();
+    assert.equal(imp1.importedCount, 1);
+    assert.equal(dstDaemon.store.getProject('shop-app').rootDir, newShopDir);
+
+    const imp2 = await (
+      await fetch(`${dstInfo.url}/api/migration/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bundle: expFull.bundle,
+          pathReplacements: [{ from: 'C:\\Users\\olduser\\code', to: dstProjRoot }],
+          conflictStrategy: 'skip',
+          importSettings: false,
+          autoInstallMissingRuntimes: false
+        })
+      })
+    ).json();
+    assert.equal(imp2.importedCount, 0);
+    assert.equal(imp2.skippedCount, 1);
+  } finally {
+    await srcDaemon.stop({ stopManagedProjects: true });
+    await dstDaemon.stop({ stopManagedProjects: true });
+    await fs.rm(srcData, { recursive: true, force: true });
+    await fs.rm(dstData, { recursive: true, force: true });
+    await fs.rm(dstProjRoot, { recursive: true, force: true });
+  }
+});

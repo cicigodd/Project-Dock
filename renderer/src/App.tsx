@@ -271,6 +271,7 @@ const DockInner: React.FC = () => {
               <SettingsView
                 settings={settings}
                 onUpdateSettings={handleUpdateSettings}
+                onRefreshAll={refreshAll}
                 notify={notify}
               />
             )}
