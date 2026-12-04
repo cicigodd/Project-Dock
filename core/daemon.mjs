@@ -9,10 +9,14 @@ import { RuntimeManager } from './runtime-manager.mjs';
 import { PortScanner } from './port-scanner.mjs';
 import { ProcessManager } from './process-manager.mjs';
 import { detectProjectDirectory } from './project-detector.mjs';
+import { deployProjectToDock, removeManagedAppFiles } from './deployer.mjs';
 import { createDockMcpServer } from './mcp-server.mjs';
 import {
   applyMigrationBundle,
+  exportFullArchive,
   exportMigrationBundle,
+  importMigrationFile,
+  inspectMigrationFile,
   previewMigrationBundle
 } from './migration.mjs';
 
@@ -272,6 +276,24 @@ export class DockDaemon {
         return sendJson(res, 200, { project: this.processManager.getProjectWithState(saved) });
       }
 
+      if (method === 'POST' && p === '/api/projects/deploy') {
+        const body = await readJsonBody(req);
+        const saved = await deployProjectToDock({
+          store: this.store,
+          runtimeManager: this.runtimeManager,
+          processManager: this.processManager,
+          projectInput: body.project || body,
+          buildFromSource: Boolean(body.buildFromSource),
+          installDepsAfterDeploy: Boolean(body.installDepsAfterDeploy),
+          onLog: (msg) => {
+            const pid = (body.project || body)?.id || 'deploy';
+            this.processManager._appendLog(pid, 'deploy', msg, 'stdout');
+          }
+        });
+        this.broadcast('projects-changed', { projectId: saved.id, deployed: true });
+        return sendJson(res, 200, { project: this.processManager.getProjectWithState(saved) });
+      }
+
       let m;
       if ((m = p.match(/^\/api\/projects\/([^/]+)$/))) {
         const id = decodeURIComponent(m[1]);
@@ -281,11 +303,37 @@ export class DockDaemon {
           return sendJson(res, 200, { project: this.processManager.getProjectWithState(proj) });
         }
         if (method === 'DELETE') {
+          const existing = this.store.getProject(id);
           await this.processManager.stopProject(id).catch(() => {});
+          const deleteFiles = urlObj.searchParams.get('deleteFiles') !== '0';
+          if (deleteFiles && existing) {
+            await removeManagedAppFiles(this.store, existing).catch(() => {});
+          }
           const removed = await this.store.removeProject(id);
           this.broadcast('projects-changed', { projectId: id, removed: true });
           return sendJson(res, 200, { removed, id });
         }
+      }
+
+      if ((m = p.match(/^\/api\/projects\/([^/]+)\/redeploy$/)) && method === 'POST') {
+        const id = decodeURIComponent(m[1]);
+        const existing = this.store.getProject(id);
+        if (!existing) return sendJson(res, 404, { error: '项目不存在' });
+        const body = await readJsonBody(req);
+        const saved = await deployProjectToDock({
+          store: this.store,
+          runtimeManager: this.runtimeManager,
+          processManager: this.processManager,
+          projectInput: existing,
+          buildFromSource: Boolean(body.buildFromSource),
+          installDepsAfterDeploy: Boolean(body.installDepsAfterDeploy),
+          onLog: (msg) => this.processManager._appendLog(id, existing.services[0]?.id || 'main', msg, 'stdout')
+        });
+        if (body.restartAfter) {
+          await this.processManager.startProject(id, { waitForPort: false });
+        }
+        this.broadcast('projects-changed', { projectId: id, redeployed: true });
+        return sendJson(res, 200, { project: this.processManager.getProjectWithState(saved) });
       }
 
       if ((m = p.match(/^\/api\/projects\/([^/]+)\/(start|stop|restart|prepare|terminal)$/))) {
@@ -390,11 +438,25 @@ export class DockDaemon {
         return sendJson(res, 200, { settings });
       }
 
-      // --- Migration Export / Preview / Import ---
+      // --- Migration Export / Preview / Import (Config JSON + Full Project Archive) ---
       if (method === 'GET' && p === '/api/migration/export') {
         const includeSecrets = urlObj.searchParams.get('includeSecrets') === '1';
         const bundle = exportMigrationBundle(this.store, { includeSecrets });
         return sendJson(res, 200, { bundle });
+      }
+
+      if (method === 'POST' && p === '/api/migration/export-archive') {
+        const body = await readJsonBody(req);
+        const result = await exportFullArchive(this.store, this.runtimeManager, {
+          outputPath: body.outputPath,
+          projectIds: body.projectIds || null,
+          includeSecrets: Boolean(body.includeSecrets),
+          excludeHeavyDirs: body.excludeHeavyDirs !== false,
+          includeGit: body.includeGit !== false,
+          includeRuntimes: Boolean(body.includeRuntimes),
+          onProgress: (ev) => this.broadcast('migration-task', ev)
+        });
+        return sendJson(res, 200, result);
       }
 
       if (method === 'POST' && p === '/api/migration/preview') {
@@ -405,6 +467,15 @@ export class DockDaemon {
         return sendJson(res, 200, { preview });
       }
 
+      if (method === 'POST' && p === '/api/migration/inspect-file') {
+        const body = await readJsonBody(req);
+        const result = await inspectMigrationFile(body.filePath, this.store, this.runtimeManager, {
+          pathReplacements: body.pathReplacements || [],
+          targetProjectsDir: body.targetProjectsDir || null
+        });
+        return sendJson(res, 200, result);
+      }
+
       if (method === 'POST' && p === '/api/migration/import') {
         const body = await readJsonBody(req);
         const result = await applyMigrationBundle(body.bundle, this.store, this.runtimeManager, {
@@ -412,6 +483,21 @@ export class DockDaemon {
           conflictStrategy: body.conflictStrategy || 'overwrite',
           importSettings: body.importSettings !== false,
           autoInstallMissingRuntimes: Boolean(body.autoInstallMissingRuntimes)
+        });
+        this.broadcast('projects-changed', { migrated: true });
+        return sendJson(res, 200, result);
+      }
+
+      if (method === 'POST' && p === '/api/migration/import-file') {
+        const body = await readJsonBody(req);
+        const result = await importMigrationFile(body.filePath, this.store, this.runtimeManager, {
+          targetProjectsDir: body.targetProjectsDir || null,
+          pathReplacements: body.pathReplacements || [],
+          conflictStrategy: body.conflictStrategy || 'overwrite',
+          importSettings: body.importSettings !== false,
+          restoreIncludedRuntimes: body.restoreIncludedRuntimes !== false,
+          autoInstallMissingRuntimes: Boolean(body.autoInstallMissingRuntimes),
+          onProgress: (ev) => this.broadcast('migration-task', ev)
         });
         this.broadcast('projects-changed', { migrated: true });
         return sendJson(res, 200, result);

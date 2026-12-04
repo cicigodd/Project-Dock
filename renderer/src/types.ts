@@ -47,6 +47,9 @@ export interface ServiceConfig {
   name: string;
   role: ServiceRole;
   cwd: string;
+  sourceCwd?: string;
+  artifactPath?: string;
+  buildBeforeDeploy?: boolean;
   mode: ServiceMode;
   command: string;
   installCommand: string;
@@ -72,7 +75,10 @@ export interface ProjectItem {
   name: string;
   description: string;
   group: string;
+  deployMode?: 'managed' | 'linked';
+  sourceDir?: string;
   rootDir: string;
+  deployedAt?: string | null;
   autoStart: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -157,6 +163,7 @@ export interface DockSettings {
   port: number;
   host: string;
   runtimesDir: string;
+  appsDir: string;
   mirrorMode: 'china' | 'official' | 'custom';
   customMirrors: Record<string, string>;
   injectPackageMirrors: boolean;
@@ -189,12 +196,20 @@ export interface McpInfo {
   auditLog: McpAuditEntry[];
 }
 
+export interface MigrationProgress {
+  phase: string;
+  message: string;
+  percent: number;
+}
+
 declare global {
   interface Window {
     dockBridge?: {
       isDesktop: boolean;
       getBootstrap: () => Promise<{ apiBaseUrl: string; mcpUrl: string; version: string; isPackaged: boolean; platform: string }>;
       pickDirectory: (defaultPath?: string) => Promise<string | null>;
+      pickFile?: (opts?: { title?: string; defaultPath?: string; filters?: { name: string; extensions: string[] }[] }) => Promise<string | null>;
+      saveFile?: (opts?: { title?: string; defaultPath?: string; filters?: { name: string; extensions: string[] }[] }) => Promise<string | null>;
       openExternal: (url: string) => Promise<boolean>;
       openPath: (dirPath: string) => Promise<boolean>;
     };

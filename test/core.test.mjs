@@ -160,7 +160,7 @@ s.listen(0, '127.0.0.1', () => console.log('BACKEND_READY:' + s.address().port))
 
     const info = await daemon.start({ port: 0, host: '127.0.0.1' });
 
-    // 1. Verify MCP Streamable HTTP tools/list (15 tools)
+    // 1. Verify MCP Streamable HTTP tools/list (16 tools)
     const toolsRes = await postMcp(info.mcpUrl, {
       jsonrpc: '2.0',
       id: 1,
@@ -169,8 +169,9 @@ s.listen(0, '127.0.0.1', () => console.log('BACKEND_READY:' + s.address().port))
     });
     assert.equal(toolsRes.status, 200);
     const toolNames = toolsRes.json.result.tools.map((t) => t.name);
-    assert.equal(toolNames.length, 15, `Expected 15 MCP tools, got ${toolNames.length}: ${toolNames.join(', ')}`);
+    assert.equal(toolNames.length, 16, `Expected 16 MCP tools, got ${toolNames.length}: ${toolNames.join(', ')}`);
     assert.ok(toolNames.includes('install_runtime'));
+    assert.ok(toolNames.includes('deploy_project'));
     assert.ok(toolNames.includes('start_project'));
     assert.ok(toolNames.includes('inspect_ports'));
 
@@ -294,7 +295,7 @@ s.listen(0, '127.0.0.1', () => console.log('BACKEND_READY:' + s.address().port))
     });
     const stdioJson = JSON.parse(stdioOut.trim().split('\n')[0]);
     assert.equal(stdioJson.id, 9);
-    assert.equal(stdioJson.result.tools.length, 15);
+    assert.equal(stdioJson.result.tools.length, 16);
 
     // 8. Stop project and verify clean process tree kill + port release
     await daemon.processManager.stopProject('demo-shop');
@@ -409,5 +410,204 @@ test('Migration export, path-prefix remapping preview, and conflict-aware import
     await fs.rm(srcData, { recursive: true, force: true });
     await fs.rm(dstData, { recursive: true, force: true });
     await fs.rm(dstProjRoot, { recursive: true, force: true });
+  }
+});
+
+test('Full Archive Migration E2E: bundles project source + offline runtime, excludes node_modules, restores cleanly', async () => {
+  const srcData = await makeTempDir('arch-src-data');
+  const dstData = await makeTempDir('arch-dst-data');
+  const srcProjDir = await makeTempDir('arch-src-proj');
+  const dstRestoreRoot = await makeTempDir('arch-dst-restore');
+  const archiveOutDir = await makeTempDir('arch-out');
+  const archivePath = path.join(archiveOutDir, 'full-backup.dockpack.tar.gz');
+
+  const srcDaemon = new DockDaemon({ dataDir: srcData });
+  const dstDaemon = new DockDaemon({ dataDir: dstData });
+
+  try {
+    const srcInfo = await srcDaemon.start({ port: 0, host: '127.0.0.1' });
+    const dstInfo = await dstDaemon.start({ port: 0, host: '127.0.0.1' });
+
+    // Create source project with code + heavy node_modules that must be excluded
+    const appDir = path.join(srcProjDir, 'my-cool-app');
+    await fs.mkdir(path.join(appDir, 'frontend', 'node_modules', 'bigpkg'), { recursive: true });
+    await fs.mkdir(path.join(appDir, 'backend'), { recursive: true });
+    await fs.writeFile(path.join(appDir, 'frontend', 'index.html'), '<h1>Hello Archive</h1>');
+    await fs.writeFile(path.join(appDir, 'frontend', 'node_modules', 'bigpkg', 'junk.txt'), 'skip-me');
+    await fs.writeFile(path.join(appDir, 'backend', 'main.py'), 'print("ok")');
+
+    // Create a mock managed node runtime on source machine
+    const srcRtDir = srcDaemon.runtimeManager.getInstallDir('node', '20.18.3');
+    await fs.mkdir(srcRtDir, { recursive: true });
+    await fs.writeFile(path.join(srcRtDir, 'node.exe'), 'mock-node-binary');
+
+    await srcDaemon.store.upsertProject({
+      id: 'my-cool-app',
+      name: 'My Cool App',
+      rootDir: appDir,
+      services: [
+        {
+          id: 'frontend',
+          name: 'Frontend',
+          role: 'frontend',
+          cwd: 'frontend',
+          mode: 'static',
+          staticDir: '.',
+          runtimes: [{ type: 'node', version: '20.18.3' }]
+        }
+      ]
+    });
+
+    // 1. Export full archive (source + offline runtime, excluding node_modules)
+    const expRes = await (
+      await fetch(`${srcInfo.url}/api/migration/export-archive`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          outputPath: archivePath,
+          includeSecrets: false,
+          excludeHeavyDirs: true,
+          includeGit: true,
+          includeRuntimes: true
+        })
+      })
+    ).json();
+
+    assert.equal(expRes.packedProjectsCount, 1);
+    assert.equal(expRes.includedRuntimes.length, 1);
+    assert.ok(expRes.sizeBytes > 0);
+
+    // 2. Inspect archive on destination machine before extracting
+    const inspRes = await (
+      await fetch(`${dstInfo.url}/api/migration/inspect-file`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filePath: archivePath,
+          targetProjectsDir: dstRestoreRoot
+        })
+      })
+    ).json();
+
+    assert.equal(inspRes.isArchive, true);
+    assert.equal(inspRes.preview.archiveMode, 'full');
+    assert.equal(inspRes.preview.projects[0].hasBundledFiles, true);
+    assert.equal(inspRes.preview.includedRuntimes[0].key, 'node@20.18.3');
+    assert.equal(inspRes.preview.missingRuntimes.length, 0);
+
+    // 3. Import full archive on destination machine
+    const impRes = await (
+      await fetch(`${dstInfo.url}/api/migration/import-file`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filePath: archivePath,
+          targetProjectsDir: dstRestoreRoot,
+          conflictStrategy: 'overwrite',
+          importSettings: true,
+          restoreIncludedRuntimes: true,
+          autoInstallMissingRuntimes: false
+        })
+      })
+    ).json();
+
+    assert.equal(impRes.importedCount, 1);
+    assert.deepEqual(impRes.restoredRuntimes, ['node@20.18.3']);
+
+    // Verify project files restored, node_modules excluded, runtime restored, and rootDir auto-updated
+    const restoredProj = dstDaemon.store.getProject('my-cool-app');
+    assert.ok(restoredProj.rootDir.startsWith(dstRestoreRoot));
+    const restoredHtml = await fs.readFile(path.join(restoredProj.rootDir, 'frontend', 'index.html'), 'utf8');
+    assert.equal(restoredHtml, '<h1>Hello Archive</h1>');
+    const restoredPy = await fs.readFile(path.join(restoredProj.rootDir, 'backend', 'main.py'), 'utf8');
+    assert.equal(restoredPy, 'print("ok")');
+    await assert.rejects(() => fs.stat(path.join(restoredProj.rootDir, 'frontend', 'node_modules')));
+
+    const restoredRt = await dstDaemon.runtimeManager.resolveRuntime('node', '20.18.3');
+    assert.ok(restoredRt, 'Bundled offline runtime should be restored on destination');
+  } finally {
+    await srcDaemon.stop({ stopManagedProjects: true });
+    await dstDaemon.stop({ stopManagedProjects: true });
+    await fs.rm(srcData, { recursive: true, force: true });
+    await fs.rm(dstData, { recursive: true, force: true });
+    await fs.rm(srcProjDir, { recursive: true, force: true });
+    await fs.rm(dstRestoreRoot, { recursive: true, force: true });
+    await fs.rm(archiveOutDir, { recursive: true, force: true });
+  }
+});
+
+test('Managed Deployment Isolation: deployed app in appsDir stays unaffected when original source changes or is deleted', async () => {
+  const dataDir = await makeTempDir('deploy-data');
+  const srcDir = await makeTempDir('deploy-src');
+  const daemon = new DockDaemon({ dataDir });
+
+  try {
+    const info = await daemon.start({ port: 0, host: '127.0.0.1' });
+
+    // Create a packaged static frontend artifact in source dir
+    const distDir = path.join(srcDir, 'dist');
+    await fs.mkdir(distDir, { recursive: true });
+    await fs.writeFile(path.join(distDir, 'index.html'), '<h1>Version 1.0 Deployed</h1>');
+
+    // Deploy into Project Dock managed appsDir
+    const deployRes = await (
+      await fetch(`${info.url}/api/projects/deploy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project: {
+            id: 'isolated-site',
+            name: 'Isolated Site',
+            sourceDir: srcDir,
+            rootDir: srcDir,
+            deployMode: 'managed',
+            services: [
+              {
+                id: 'web',
+                name: 'Web',
+                role: 'static',
+                cwd: '.',
+                sourceCwd: '.',
+                artifactPath: 'dist',
+                mode: 'static',
+                staticDir: '.'
+              }
+            ]
+          }
+        })
+      })
+    ).json();
+
+    assert.equal(deployRes.project.deployMode, 'managed');
+    assert.ok(deployRes.project.rootDir.startsWith(daemon.store.getSettings().appsDir));
+
+    // Start deployed app
+    const started = await daemon.processManager.startProject('isolated-site', { waitForPort: true });
+    const siteUrl = started.services[0].runtimeState.ports[0].url;
+    assert.equal(await (await fetch(siteUrl)).text(), '<h1>Version 1.0 Deployed</h1>');
+
+    // Mutate AND even delete original source file -> deployed app MUST remain completely unaffected!
+    await fs.writeFile(path.join(distDir, 'index.html'), '<h1>Broken WIP Source Edit</h1>');
+    assert.equal(await (await fetch(siteUrl)).text(), '<h1>Version 1.0 Deployed</h1>');
+
+    // Now update source to Version 2.0 and click Redeploy -> deployed app cleanly updates to 2.0!
+    await fs.writeFile(path.join(distDir, 'index.html'), '<h1>Version 2.0 Released</h1>');
+    const redeployRes = await (
+      await fetch(`${info.url}/api/projects/isolated-site/redeploy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ restartAfter: true })
+      })
+    ).json();
+    const newUrl = redeployRes.project.services[0].runtimeState.ports[0].url;
+    assert.equal(await (await fetch(newUrl)).text(), '<h1>Version 2.0 Released</h1>');
+
+    // Delete original source completely -> deployed copy in appsDir still serves 2.0!
+    await fs.rm(srcDir, { recursive: true, force: true });
+    assert.equal(await (await fetch(newUrl)).text(), '<h1>Version 2.0 Released</h1>');
+  } finally {
+    await daemon.stop({ stopManagedProjects: true });
+    await fs.rm(dataDir, { recursive: true, force: true });
+    await fs.rm(srcDir, { recursive: true, force: true }).catch(() => {});
   }
 });

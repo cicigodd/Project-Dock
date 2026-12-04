@@ -2,6 +2,7 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { z } from 'zod';
 import { maskEnv } from './store.mjs';
 import { detectProjectDirectory } from './project-detector.mjs';
+import { deployProjectToDock } from './deployer.mjs';
 
 function okJson(payload) {
   return {
@@ -169,6 +170,30 @@ export function createDockMcpServer(daemon) {
     wrap('upsert_project', async ({ project }) => {
       const saved = await daemon.store.upsertProject(project);
       daemon.broadcast('projects-changed', { projectId: saved.id });
+      return sanitizeProjectForMcp(daemon.processManager.getProjectWithState(saved));
+    })
+  );
+
+  server.registerTool(
+    'deploy_project',
+    {
+      description: 'Deploy packaged artifacts (or build from source then copy artifacts) into Project Dock managed appsDir so the running project is completely isolated from future source code edits.',
+      inputSchema: {
+        project: z.record(z.any()).describe('Project draft or existing project config (sourceDir or rootDir points to the artifact/source folder)'),
+        buildFromSource: z.boolean().optional().default(false).describe('Run each service buildCommand in sourceDir before copying packaged artifacts into appsDir'),
+        installDepsAfterDeploy: z.boolean().optional().default(false).describe('Run installCommand inside the deployed managed folder after copying')
+      }
+    },
+    wrap('deploy_project', async ({ project, buildFromSource = false, installDepsAfterDeploy = false }) => {
+      const saved = await deployProjectToDock({
+        store: daemon.store,
+        runtimeManager: daemon.runtimeManager,
+        processManager: daemon.processManager,
+        projectInput: project,
+        buildFromSource,
+        installDepsAfterDeploy
+      });
+      daemon.broadcast('projects-changed', { projectId: saved.id, deployed: true });
       return sanitizeProjectForMcp(daemon.processManager.getProjectWithState(saved));
     })
   );

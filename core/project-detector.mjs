@@ -51,6 +51,45 @@ async function detectSingleDir(dirPath, relPath, installedByType) {
   const dirName = relPath === '.' ? path.basename(dirPath) : path.basename(relPath);
   const hintLower = dirName.toLowerCase();
 
+  // 0. Already-packaged Java JAR (e.g. app.jar without pom.xml)
+  const topFiles = await fs.readdir(dirPath).catch(() => []);
+  const runnableJars = topFiles.filter(
+    (f) =>
+      f.endsWith('.jar') &&
+      !f.endsWith('-sources.jar') &&
+      !f.endsWith('-javadoc.jar') &&
+      !f.endsWith('-plain.jar')
+  );
+  if (runnableJars.length > 0 && !fsSync.existsSync(path.join(dirPath, 'pom.xml'))) {
+    const javaVer = matchCatalogVersion('java', '17', installedByType.java || []);
+    return {
+      id: slugify(relPath === '.' ? 'backend' : relPath, 'jar'),
+      name: relPath === '.' ? dirName : `Java 服务 (${dirName})`,
+      role: 'backend',
+      cwd: relPath,
+      sourceCwd: relPath,
+      artifactPath: '',
+      buildBeforeDeploy: false,
+      mode: 'process',
+      command: `java -jar "${runnableJars[0]}"`,
+      installCommand: '',
+      buildCommand: '',
+      staticDir: '.',
+      spaFallback: true,
+      proxyRules: [],
+      runtimes: javaVer ? [{ type: 'java', version: javaVer }] : [],
+      isolation: 'strict',
+      useProjectVenv: false,
+      dependsOn: [],
+      expectedPort: 8080,
+      healthCheckUrl: null,
+      env: {},
+      autoRestart: false,
+      detectedFramework: 'java-jar-artifact',
+      detectedVersionHint: null
+    };
+  }
+
   // 1. Node.js (Frontend or Node Backend)
   const pkgPath = path.join(dirPath, 'package.json');
   const pkg = await readJsonIfExists(pkgPath);
@@ -285,13 +324,16 @@ async function detectSingleDir(dirPath, relPath, installedByType) {
     };
   }
 
-  // 5. Pure Static HTML site
+  // 5. Pure Static HTML site (or already-built dist/ folder with index.html)
   if (fsSync.existsSync(path.join(dirPath, 'index.html'))) {
     return {
       id: slugify(relPath === '.' ? 'static-web' : relPath, 'static'),
-      name: relPath === '.' ? `${dirName} (静态站点)` : `静态前端 (${dirName})`,
+      name: relPath === '.' ? `${dirName} (静态前端)` : `静态前端 (${dirName})`,
       role: 'static',
       cwd: relPath,
+      sourceCwd: relPath,
+      artifactPath: '.',
+      buildBeforeDeploy: false,
       mode: 'static',
       command: '',
       installCommand: '',
@@ -307,7 +349,38 @@ async function detectSingleDir(dirPath, relPath, installedByType) {
       healthCheckUrl: null,
       env: {},
       autoRestart: false,
-      detectedFramework: 'static-html',
+      detectedFramework: 'static-artifact',
+      detectedVersionHint: null
+    };
+  }
+
+  // 6. Compiled Windows executable (.exe) artifact
+  const exes = topFiles.filter((f) => f.toLowerCase().endsWith('.exe'));
+  if (exes.length === 1) {
+    return {
+      id: slugify(relPath === '.' ? 'app' : relPath, 'bin'),
+      name: relPath === '.' ? dirName : `二进制服务 (${dirName})`,
+      role: 'backend',
+      cwd: relPath,
+      sourceCwd: relPath,
+      artifactPath: '',
+      buildBeforeDeploy: false,
+      mode: 'process',
+      command: `.\\"${exes[0]}"`,
+      installCommand: '',
+      buildCommand: '',
+      staticDir: '.',
+      spaFallback: true,
+      proxyRules: [],
+      runtimes: [],
+      isolation: 'strict',
+      useProjectVenv: false,
+      dependsOn: [],
+      expectedPort: 8080,
+      healthCheckUrl: null,
+      env: {},
+      autoRestart: false,
+      detectedFramework: 'native-exe',
       detectedVersionHint: null
     };
   }
@@ -424,6 +497,8 @@ export async function detectProjectDirectory(rootDir, runtimeManager) {
             ? `自动识别: ${services[0].detectedFramework}`
             : '',
       group: topology === 'fullstack-separated' ? '全栈项目' : services[0]?.role === 'frontend' ? '前端项目' : '后端项目',
+      deployMode: 'managed',
+      sourceDir: absRoot,
       rootDir: absRoot,
       autoStart: false,
       services

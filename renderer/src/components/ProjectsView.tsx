@@ -3,7 +3,7 @@ import { Input, Popconfirm, Switch, Tooltip } from 'antd';
 import {
   Play, Square, RotateCw, Plus, Search, Terminal, FolderOpen,
   FileText, Edit3, Trash2, ExternalLink, ChevronDown, ChevronRight,
-  Package, Hammer
+  Package, Hammer, UploadCloud
 } from 'lucide-react';
 import {
   Badge,
@@ -196,6 +196,9 @@ export const ProjectsView: React.FC<Props> = ({
                           {proj.name}
                         </span>
                         {statusBadge(proj.status)}
+                        <Badge tone={proj.deployMode === 'managed' ? 'down' : 'neutral'}>
+                          {proj.deployMode === 'managed' ? '母座独立托管' : '直连目录'}
+                        </Badge>
                         <Badge tone="neutral">{proj.group}</Badge>
                         {isMulti && <Badge tone="info">前后端 · {proj.services.length} 服务</Badge>}
                       </div>
@@ -209,7 +212,7 @@ export const ProjectsView: React.FC<Props> = ({
                           textOverflow: 'ellipsis'
                         }}
                       >
-                        {proj.rootDir}
+                        运行目录：{proj.rootDir}
                       </div>
                     </div>
                   </div>
@@ -274,6 +277,26 @@ export const ProjectsView: React.FC<Props> = ({
                         }
                       />
                     </Tooltip>
+
+                    {proj.deployMode === 'managed' && proj.sourceDir && (
+                      <Tooltip title={`从来源目录重新同步最新打包产物到母座：${proj.sourceDir}`}>
+                        <Button
+                          variant="soft"
+                          size="sm"
+                          loading={busyKey === `redep:${proj.id}`}
+                          icon={<UploadCloud size={13} />}
+                          onClick={() =>
+                            runAction(
+                              `redep:${proj.id}`,
+                              () => api.redeployProject(proj.id, { buildFromSource: false, restartAfter: anyRunning }),
+                              `已从来源目录更新「${proj.name}」的部署版本`
+                            )
+                          }
+                        >
+                          更新部署
+                        </Button>
+                      </Tooltip>
+                    )}
 
                     <Button variant="soft" size="sm" icon={<FileText size={13} />} onClick={() => onOpenLogs(proj.id, null)}>
                       日志

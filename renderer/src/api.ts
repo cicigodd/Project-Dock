@@ -49,6 +49,20 @@ export const api = {
     ),
   saveProject: (project: ProjectItem) =>
     request<{ project: ProjectItem }>('/api/projects', { method: 'POST', body: JSON.stringify(project) }),
+  deployProject: (payload: {
+    project: ProjectItem;
+    buildFromSource?: boolean;
+    installDepsAfterDeploy?: boolean;
+  }) =>
+    request<{ project: ProjectItem }>('/api/projects/deploy', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+  redeployProject: (id: string, payload: { buildFromSource?: boolean; installDepsAfterDeploy?: boolean; restartAfter?: boolean } = {}) =>
+    request<{ project: ProjectItem }>(`/api/projects/${encodeURIComponent(id)}/redeploy`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
   deleteProject: (id: string) =>
     request<{ removed: boolean }>(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   startProject: (id: string, serviceId?: string) =>
@@ -113,9 +127,29 @@ export const api = {
   getMcpInfo: () => request<McpInfo>('/api/mcp/info'),
   exportMigration: (includeSecrets = false) =>
     request<{ bundle: Record<string, unknown> }>(`/api/migration/export?includeSecrets=${includeSecrets ? '1' : '0'}`),
+  exportFullArchive: (payload: {
+    outputPath: string;
+    projectIds?: string[] | null;
+    includeSecrets: boolean;
+    excludeHeavyDirs: boolean;
+    includeGit: boolean;
+    includeRuntimes: boolean;
+  }) =>
+    request<{
+      outputPath: string;
+      sizeBytes: number;
+      projectsCount: number;
+      packedProjectsCount: number;
+      includedRuntimes: { type: string; version: string; key: string }[];
+    }>('/api/migration/export-archive', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
   previewMigration: (bundle: Record<string, unknown>, pathReplacements: { from: string; to: string }[] = []) =>
     request<{
       preview: {
+        archiveMode: 'full' | 'config';
+        suggestedTargetDir: string | null;
         exportedAt: string | null;
         sourceUserHome: string;
         includeSecrets: boolean;
@@ -128,15 +162,54 @@ export const api = {
           servicesCount: number;
           oldRootDir: string;
           newRootDir: string;
+          hasBundledFiles: boolean;
           existsOnDisk: boolean;
           conflict: boolean;
         }[];
+        includedRuntimes: { type: string; version: string; key: string }[];
         missingRuntimes: { type: string; version: string; key: string }[];
         hasSettings: boolean;
       };
     }>('/api/migration/preview', {
       method: 'POST',
       body: JSON.stringify({ bundle, pathReplacements })
+    }),
+  inspectMigrationFile: (payload: {
+    filePath: string;
+    targetProjectsDir?: string | null;
+    pathReplacements?: { from: string; to: string }[];
+  }) =>
+    request<{
+      filePath: string;
+      fileSizeBytes: number;
+      isArchive: boolean;
+      bundle: Record<string, unknown> | null;
+      preview: {
+        archiveMode: 'full' | 'config';
+        suggestedTargetDir: string | null;
+        exportedAt: string | null;
+        sourceUserHome: string;
+        includeSecrets: boolean;
+        projectsCount: number;
+        conflictCount: number;
+        missingDirCount: number;
+        projects: {
+          id: string;
+          name: string;
+          servicesCount: number;
+          oldRootDir: string;
+          newRootDir: string;
+          hasBundledFiles: boolean;
+          existsOnDisk: boolean;
+          conflict: boolean;
+        }[];
+        includedRuntimes: { type: string; version: string; key: string }[];
+        missingRuntimes: { type: string; version: string; key: string }[];
+        hasSettings: boolean;
+      };
+    }>('/api/migration/inspect-file', {
+      method: 'POST',
+      body: JSON.stringify(payload)
     }),
   importMigration: (payload: {
     bundle: Record<string, unknown>;
@@ -149,8 +222,29 @@ export const api = {
       importedCount: number;
       skippedCount: number;
       settingsImported: boolean;
+      restoredRuntimes: string[];
       startedRuntimeDownloads: string[];
     }>('/api/migration/import', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+  importMigrationFile: (payload: {
+    filePath: string;
+    targetProjectsDir?: string | null;
+    pathReplacements?: { from: string; to: string }[];
+    conflictStrategy: 'overwrite' | 'skip';
+    importSettings: boolean;
+    restoreIncludedRuntimes: boolean;
+    autoInstallMissingRuntimes: boolean;
+  }) =>
+    request<{
+      importedCount: number;
+      skippedCount: number;
+      targetProjectsDir?: string;
+      settingsImported: boolean;
+      restoredRuntimes: string[];
+      startedRuntimeDownloads: string[];
+    }>('/api/migration/import-file', {
       method: 'POST',
       body: JSON.stringify(payload)
     })
@@ -175,4 +269,28 @@ export async function pickFolder(defaultPath?: string): Promise<string | null> {
     return window.dockBridge.pickDirectory(defaultPath);
   }
   return window.prompt('请输入本地文件夹绝对路径：', defaultPath || '');
+}
+
+export async function pickMigrationFile(): Promise<string | null> {
+  if (window.dockBridge?.pickFile) {
+    return window.dockBridge.pickFile({
+      title: '选择 Project Dock 迁移文件 (.dockpack.tar.gz 或 .json)',
+      filters: [
+        { name: 'Project Dock 迁移包 (*.tar.gz, *.json)', extensions: ['gz', 'tgz', 'json'] },
+        { name: '所有文件', extensions: ['*'] }
+      ]
+    });
+  }
+  return window.prompt('请输入迁移归档文件（.dockpack.tar.gz 或 .json）的绝对路径：', '');
+}
+
+export async function saveArchiveFile(defaultName: string): Promise<string | null> {
+  if (window.dockBridge?.saveFile) {
+    return window.dockBridge.saveFile({
+      title: '保存 Project Dock 整包迁移归档',
+      defaultPath: defaultName,
+      filters: [{ name: 'Project Dock 整包归档 (*.dockpack.tar.gz)', extensions: ['gz'] }]
+    });
+  }
+  return window.prompt('请输入迁移归档保存路径（如 D:\\project-dock-backup.dockpack.tar.gz）：', defaultName);
 }

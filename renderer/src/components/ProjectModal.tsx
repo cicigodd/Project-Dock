@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Input, InputNumber, Modal, Select, Switch } from 'antd';
 import { FolderOpen, Sparkles, Plus, Trash2, Download } from 'lucide-react';
-import { Badge, Button, TitaniumCard } from '../ui';
+import { Badge, Button, MagneticPills, TitaniumCard } from '../ui';
 import { api, pickFolder } from '../api';
 import type { ProjectItem, RuntimeOverview, RuntimeType, ServiceConfig } from '../types';
 
@@ -44,6 +44,8 @@ function emptyProject(): ProjectItem {
     name: '',
     description: '',
     group: '默认分组',
+    deployMode: 'managed',
+    sourceDir: '',
     rootDir: '',
     autoStart: false,
     services: [emptyService(0)]
@@ -61,12 +63,16 @@ export const ProjectModal: React.FC<Props> = ({
   const [form, setForm] = useState<ProjectItem>(() =>
     initialProject ? structuredClone(initialProject) : emptyProject()
   );
+  const [buildFromSource, setBuildFromSource] = useState(false);
+  const [installDepsAfterDeploy, setInstallDepsAfterDeploy] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [topologyHint, setTopologyHint] = useState<string>('');
   const [missingRts, setMissingRts] = useState<{ type: string; version: string; key: string }[]>([]);
 
   const installedSet = new Set((runtimes?.installed || []).map((i) => i.key));
+  const isManaged = (form.deployMode || 'managed') === 'managed';
+  const isNewOrRedeploy = !initialProject && isManaged;
 
   const runDetect = async (dirPath: string) => {
     if (!dirPath.trim()) return;
@@ -75,12 +81,14 @@ export const ProjectModal: React.FC<Props> = ({
       const res = await api.detectProject(dirPath.trim());
       setForm({
         ...res.draft,
+        deployMode: form.deployMode || 'managed',
+        sourceDir: dirPath.trim(),
         id: initialProject?.id || res.draft.id
       });
       setTopologyHint(
         res.topology === 'fullstack-separated'
-          ? `已根据项目特征文件自动识别为前后端分离结构（共 ${res.draft.services.length} 个服务，已自动编排依赖顺序与 /api 反代）`
-          : `已根据特征文件自动识别（共 ${res.draft.services.length} 个服务）`
+          ? `已根据特征文件识别为前后端分离结构（共 ${res.draft.services.length} 个服务，已自动编排依赖与 /api 反代）`
+          : `已根据特征文件识别（共 ${res.draft.services.length} 个服务）`
       );
       setMissingRts(res.missingRuntimes || []);
     } catch (err: any) {
@@ -91,9 +99,13 @@ export const ProjectModal: React.FC<Props> = ({
   };
 
   const handleBrowseRoot = async () => {
-    const picked = await pickFolder(form.rootDir || undefined);
+    const picked = await pickFolder(form.sourceDir || form.rootDir || undefined);
     if (!picked) return;
-    setForm((prev) => ({ ...prev, rootDir: picked }));
+    setForm((prev) => ({
+      ...prev,
+      sourceDir: picked,
+      rootDir: initialProject ? prev.rootDir : picked
+    }));
     if (!initialProject) {
       await runDetect(picked);
     }
@@ -131,16 +143,26 @@ export const ProjectModal: React.FC<Props> = ({
 
   const handleSave = async () => {
     if (!form.name.trim()) return notify('请填写项目名称', true);
-    if (!form.rootDir.trim()) return notify('请选择项目根目录', true);
+    const chosenDir = (form.sourceDir || form.rootDir || '').trim();
+    if (!chosenDir) return notify('请选择项目产物或来源目录', true);
     if (form.services.length === 0) return notify('至少需要一个服务单元', true);
     setSaving(true);
     try {
-      await api.saveProject(form);
-      notify(initialProject ? '项目配置已更新' : '项目已添加到母座');
+      if (isNewOrRedeploy) {
+        await api.deployProject({
+          project: { ...form, sourceDir: chosenDir, rootDir: chosenDir, deployMode: 'managed' },
+          buildFromSource,
+          installDepsAfterDeploy
+        });
+        notify('项目已独立部署到母座托管目录，原目录后续改动不会影响运行');
+      } else {
+        await api.saveProject(form);
+        notify(initialProject ? '项目配置已更新' : '项目已添加到母座');
+      }
       onSaved();
       onClose();
     } catch (err: any) {
-      notify(err.message || '保存失败', true);
+      notify(err.message || '保存/部署失败', true);
     } finally {
       setSaving(false);
     }
@@ -163,21 +185,57 @@ export const ProjectModal: React.FC<Props> = ({
       footer={
         <div className="dock-row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="soft" onClick={onClose}>取消</Button>
-          <Button variant="primary" loading={saving} onClick={handleSave}>保存项目</Button>
+          <Button variant="primary" loading={saving} onClick={handleSave}>
+            {isNewOrRedeploy ? '部署到母座目录并保存' : '保存项目'}
+          </Button>
         </div>
       }
       styles={{ body: { maxHeight: '72vh', overflowY: 'auto', paddingRight: 6 } }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}>
+        {!initialProject && (
+          <div className="dock-between">
+            <MagneticPills
+              options={[
+                { key: 'managed', label: '独立部署到母座目录（推荐 · 源码隔离）' },
+                { key: 'linked', label: '直连原目录运行（调试模式）' }
+              ]}
+              value={form.deployMode || 'managed'}
+              onChange={(v) => setForm({ ...form, deployMode: v as 'managed' | 'linked' })}
+              variant="white-pill"
+              size="sm"
+              ariaLabel="选择部署模式"
+            />
+          </div>
+        )}
+
+        {isManaged && !initialProject && (
+          <Alert
+            type="info"
+            showIcon
+            message="独立部署模式：母座会把你选中的打包产物（dist / .jar / .exe / 应用包）复制到母座专属 apps 目录中运行"
+            description="你之后在源码目录改代码、切分支甚至删掉源码，都不会影响母座里正在运行的稳定版本；需要升级时点卡片上的「更新部署」即可。"
+          />
+        )}
+
         <div className="dock-field">
-          <span className="dock-field-label">项目根目录（按特征文件自动识别单项目或前后端分离结构）</span>
+          <span className="dock-field-label">
+            {isManaged
+              ? '打包产物目录 / 来源目录（支持已打包的 dist / .jar / .exe，也支持选源码目录后自动打包再部署）'
+              : '项目根目录（直连运行）'}
+          </span>
           <div className="dock-row">
             <Input
               style={{ flex: 1 }}
               className="dock-mono"
-              placeholder="例如 D:\code\my-fullstack-app"
-              value={form.rootDir}
-              onChange={(e) => setForm({ ...form, rootDir: e.target.value })}
+              placeholder="例如 D:\builds\my-shop 或 D:\code\my-shop"
+              value={isManaged && !initialProject ? (form.sourceDir || form.rootDir) : form.rootDir}
+              onChange={(e) => {
+                const v = e.target.value;
+                setForm((prev) =>
+                  isManaged && !initialProject ? { ...prev, sourceDir: v, rootDir: v } : { ...prev, rootDir: v }
+                );
+              }}
             />
             <Button variant="soft" icon={<FolderOpen size={14} />} onClick={handleBrowseRoot}>
               选择目录
@@ -185,13 +243,23 @@ export const ProjectModal: React.FC<Props> = ({
             <Button
               variant="primary"
               loading={detecting}
-              disabled={!form.rootDir.trim()}
+              disabled={!(form.sourceDir || form.rootDir).trim()}
               icon={<Sparkles size={14} />}
-              onClick={() => runDetect(form.rootDir)}
+              onClick={() => runDetect(form.sourceDir || form.rootDir)}
             >
               智能识别
             </Button>
           </div>
+          {isManaged && !initialProject && (
+            <div className="dock-row" style={{ marginTop: 6 }}>
+              <Switch size="small" checked={buildFromSource} onChange={setBuildFromSource} />
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                部署前先在源目录执行 Build 构建（导入已打包好的 dist / jar 时保持关闭）
+              </span>
+              <Switch size="small" checked={installDepsAfterDeploy} onChange={setInstallDepsAfterDeploy} />
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>部署后在母座目录自动装依赖</span>
+            </div>
+          )}
           {topologyHint && <Alert type="success" showIcon message={topologyHint} style={{ marginTop: 6 }} />}
         </div>
 

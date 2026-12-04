@@ -26,6 +26,7 @@ import type {
   LogEntry,
   McpAuditEntry,
   McpInfo,
+  MigrationProgress,
   ProjectItem,
   RuntimeOverview,
   RuntimeTask
@@ -50,6 +51,7 @@ const DockInner: React.FC = () => {
   const [mcpInfo, setMcpInfo] = useState<McpInfo | null>(null);
   const [liveTasks, setLiveTasks] = useState<Record<string, RuntimeTask>>({});
   const [liveAudit, setLiveAudit] = useState<McpAuditEntry[]>([]);
+  const [migrationProgress, setMigrationProgress] = useState<MigrationProgress | null>(null);
   const [modalProject, setModalProject] = useState<ProjectItem | null | undefined>(undefined);
 
   // Log drawer state
@@ -101,6 +103,10 @@ const DockInner: React.FC = () => {
       es.addEventListener('mcp-call', (e) => {
         const entry = JSON.parse((e as MessageEvent).data) as McpAuditEntry;
         setLiveAudit((prev) => [entry, ...prev].slice(0, 100));
+      });
+      es.addEventListener('migration-task', (e) => {
+        const prog = JSON.parse((e as MessageEvent).data) as MigrationProgress;
+        setMigrationProgress(prog.phase === 'completed' ? null : prog);
       });
       es.addEventListener('log', (e) => {
         const entry = JSON.parse((e as MessageEvent).data) as LogEntry;
@@ -270,6 +276,8 @@ const DockInner: React.FC = () => {
             {tab === 'settings' && (
               <SettingsView
                 settings={settings}
+                projects={projects}
+                migrationProgress={migrationProgress}
                 onUpdateSettings={handleUpdateSettings}
                 onRefreshAll={refreshAll}
                 notify={notify}

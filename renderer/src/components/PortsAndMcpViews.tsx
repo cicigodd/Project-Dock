@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Input, Modal, Select, Switch, Table } from 'antd';
+import { Alert, Input, Modal, Progress, Select, Switch, Table } from 'antd';
 import { RefreshCw, ExternalLink, Copy, Check, FolderOpen, Shield, Cpu, Download, Upload, ArrowRightLeft } from 'lucide-react';
-import { Badge, Button, SectionHeader, TitaniumCard } from '../ui';
-import { api, openUrl, pickFolder } from '../api';
-import type { DockSettings, McpAuditEntry, McpInfo, PortInspectItem } from '../types';
+import { Badge, Button, MagneticPills, SectionHeader, TitaniumCard } from '../ui';
+import { api, openUrl, pickFolder, pickMigrationFile, saveArchiveFile } from '../api';
+import type { DockSettings, McpAuditEntry, McpInfo, MigrationProgress, PortInspectItem, ProjectItem } from '../types';
 
 export const PortsView: React.FC<{ notify: (m: string, err?: boolean) => void }> = ({ notify }) => {
   const [items, setItems] = useState<PortInspectItem[]>([]);
@@ -237,29 +237,44 @@ export const McpView: React.FC<{
 
 export const SettingsView: React.FC<{
   settings: DockSettings | null;
+  projects: ProjectItem[];
+  migrationProgress: MigrationProgress | null;
   onUpdateSettings: (patch: Partial<DockSettings>) => Promise<void>;
   onRefreshAll: () => Promise<void>;
   notify: (m: string, err?: boolean) => void;
-}> = ({ settings, onUpdateSettings, onRefreshAll, notify }) => {
+}> = ({ settings, projects, migrationProgress, onUpdateSettings, onRefreshAll, notify }) => {
   const [runtimesDir, setRuntimesDir] = useState(settings?.runtimesDir || '');
+  const [appsDir, setAppsDir] = useState(settings?.appsDir || '');
   const [port, setPort] = useState(String(settings?.port || 18080));
 
-  // Migration state
+  // Migration state (supports both Full Project Archive .dockpack.tar.gz and Config JSON)
+  const [exportMode, setExportMode] = useState<'full' | 'config'>('full');
+  const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
+  const [excludeHeavyDirs, setExcludeHeavyDirs] = useState(true);
+  const [includeGit, setIncludeGit] = useState(true);
+  const [includeRuntimes, setIncludeRuntimes] = useState(false);
   const [includeSecrets, setIncludeSecrets] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+
+  const [pendingFilePath, setPendingFilePath] = useState<string | null>(null);
+  const [pendingFileSize, setPendingFileSize] = useState<number>(0);
   const [pendingBundle, setPendingBundle] = useState<Record<string, unknown> | null>(null);
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof api.previewMigration>>['preview'] | null>(null);
+
+  const [targetProjectsDir, setTargetProjectsDir] = useState('');
   const [pathFrom, setPathFrom] = useState('');
   const [pathTo, setPathTo] = useState('');
   const [conflictStrategy, setConflictStrategy] = useState<'overwrite' | 'skip'>('overwrite');
   const [importSettingsFlag, setImportSettingsFlag] = useState(true);
+  const [restoreBundledRts, setRestoreBundledRts] = useState(true);
   const [autoInstallRts, setAutoInstallRts] = useState(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (settings) {
       setRuntimesDir(settings.runtimesDir);
+      setAppsDir(settings.appsDir || '');
       setPort(String(settings.port));
     }
   }, [settings]);
@@ -267,18 +282,34 @@ export const SettingsView: React.FC<{
   const handleExportMigration = async () => {
     setExporting(true);
     try {
-      const { bundle } = await api.exportMigration(includeSecrets);
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
       const dateStr = new Date().toISOString().slice(0, 10);
-      a.href = url;
-      a.download = `project-dock-migration-${dateStr}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      notify('迁移配置文件已导出');
+      if (exportMode === 'full') {
+        const defaultName = `project-dock-full-${dateStr}.dockpack.tar.gz`;
+        const outPath = await saveArchiveFile(defaultName);
+        if (!outPath) return;
+        const res = await api.exportFullArchive({
+          outputPath: outPath,
+          projectIds: selectedProjectIds.length > 0 ? selectedProjectIds : null,
+          includeSecrets,
+          excludeHeavyDirs,
+          includeGit,
+          includeRuntimes
+        });
+        const mb = (res.sizeBytes / (1024 * 1024)).toFixed(1);
+        notify(`整包迁移归档已保存 (${mb} MB，打包 ${res.packedProjectsCount} 个项目源码)`);
+      } else {
+        const { bundle } = await api.exportMigration(includeSecrets);
+        const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `project-dock-config-${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        notify('轻量迁移配置 JSON 已导出');
+      }
     } catch (err: any) {
       notify(err.message || '导出失败', true);
     } finally {
@@ -286,13 +317,46 @@ export const SettingsView: React.FC<{
     }
   };
 
-  const runPreview = async (bundle: Record<string, unknown>, from: string, to: string) => {
+  const refreshImportPreview = async (
+    filePath: string | null,
+    bundle: Record<string, unknown> | null,
+    nextTargetDir: string,
+    from: string,
+    to: string
+  ) => {
     const replacements = from.trim() && to.trim() ? [{ from: from.trim(), to: to.trim() }] : [];
-    const res = await api.previewMigration(bundle, replacements);
-    setPreview(res.preview);
+    if (filePath) {
+      const res = await api.inspectMigrationFile({
+        filePath,
+        targetProjectsDir: nextTargetDir.trim() || null,
+        pathReplacements: replacements
+      });
+      setPreview(res.preview);
+      setPendingFileSize(res.fileSizeBytes);
+    } else if (bundle) {
+      const res = await api.previewMigration(bundle, replacements);
+      setPreview(res.preview);
+    }
   };
 
-  const handleFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePickNativeMigrationFile = async () => {
+    const picked = await pickMigrationFile();
+    if (!picked) return;
+    try {
+      const res = await api.inspectMigrationFile({ filePath: picked });
+      setPendingFilePath(res.filePath);
+      setPendingFileSize(res.fileSizeBytes);
+      setPendingBundle(res.bundle);
+      setPreview(res.preview);
+      setTargetProjectsDir(res.preview.suggestedTargetDir || '');
+      setPathFrom(res.preview.sourceUserHome || '');
+      setPathTo('');
+    } catch (err: any) {
+      notify(err.message || '读取迁移包失败', true);
+    }
+  };
+
+  const handleJsonBrowserFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -300,6 +364,8 @@ export const SettingsView: React.FC<{
       const text = await file.text();
       const parsed = JSON.parse(text);
       const res = await api.previewMigration(parsed, []);
+      setPendingFilePath(null);
+      setPendingFileSize(file.size);
       setPendingBundle(parsed);
       setPreview(res.preview);
       setPathFrom(res.preview.sourceUserHome || '');
@@ -309,25 +375,41 @@ export const SettingsView: React.FC<{
     }
   };
 
+  const closeImportModal = () => {
+    setPendingFilePath(null);
+    setPendingBundle(null);
+    setPreview(null);
+  };
+
   const handleConfirmImport = async () => {
-    if (!pendingBundle) return;
+    if (!pendingFilePath && !pendingBundle) return;
     setImporting(true);
     try {
       const replacements = pathFrom.trim() && pathTo.trim() ? [{ from: pathFrom.trim(), to: pathTo.trim() }] : [];
-      const res = await api.importMigration({
-        bundle: pendingBundle,
-        pathReplacements: replacements,
-        conflictStrategy,
-        importSettings: importSettingsFlag,
-        autoInstallMissingRuntimes: autoInstallRts
-      });
-      const dlHint =
-        res.startedRuntimeDownloads.length > 0
-          ? `，并已开始下载 ${res.startedRuntimeDownloads.length} 个缺失运行环境`
-          : '';
-      notify(`迁移完成：导入 ${res.importedCount} 个项目（跳过 ${res.skippedCount} 个）${dlHint}`);
-      setPendingBundle(null);
-      setPreview(null);
+      const res = pendingFilePath
+        ? await api.importMigrationFile({
+            filePath: pendingFilePath,
+            targetProjectsDir: targetProjectsDir.trim() || null,
+            pathReplacements: replacements,
+            conflictStrategy,
+            importSettings: importSettingsFlag,
+            restoreIncludedRuntimes: restoreBundledRts,
+            autoInstallMissingRuntimes: autoInstallRts
+          })
+        : await api.importMigration({
+            bundle: pendingBundle!,
+            pathReplacements: replacements,
+            conflictStrategy,
+            importSettings: importSettingsFlag,
+            autoInstallMissingRuntimes: autoInstallRts
+          });
+
+      const parts = [`导入 ${res.importedCount} 个项目`];
+      if (res.skippedCount > 0) parts.push(`跳过 ${res.skippedCount} 个`);
+      if (res.restoredRuntimes?.length > 0) parts.push(`离线恢复 ${res.restoredRuntimes.length} 个运行环境`);
+      if (res.startedRuntimeDownloads.length > 0) parts.push(`正在下载 ${res.startedRuntimeDownloads.length} 个缺失环境`);
+      notify(`迁移完成：${parts.join('，')}`);
+      closeImportModal();
       await onRefreshAll();
     } catch (err: any) {
       notify(err.message || '导入失败', true);
@@ -396,6 +478,26 @@ export const SettingsView: React.FC<{
         ))}
 
         <div className="dock-field">
+          <span className="dock-field-label">托管应用部署目录（母座独立存放已部署项目产物的文件夹，可改到 D 盘）</span>
+          <div className="dock-row">
+            <Input className="dock-mono" style={{ flex: 1 }} value={appsDir} onChange={(e) => setAppsDir(e.target.value)} />
+            <Button
+              variant="soft"
+              icon={<FolderOpen size={14} />}
+              onClick={async () => {
+                const picked = await pickFolder(appsDir);
+                if (picked) setAppsDir(picked);
+              }}
+            >
+              选择目录
+            </Button>
+            <Button variant="primary" onClick={() => onUpdateSettings({ appsDir })}>
+              保存路径
+            </Button>
+          </div>
+        </div>
+
+        <div className="dock-field">
           <span className="dock-field-label">隔离运行环境库存储目录（支持改到 D 盘等大容量盘）</span>
           <div className="dock-row">
             <Input className="dock-mono" style={{ flex: 1 }} value={runtimesDir} onChange={(e) => setRuntimesDir(e.target.value)} />
@@ -453,46 +555,102 @@ export const SettingsView: React.FC<{
           <div>
             <div className="dock-row">
               <ArrowRightLeft size={16} style={{ color: 'var(--text-primary)' }} />
-              <strong style={{ fontSize: 15.5, color: 'var(--text-primary)' }}>跨电脑迁移 · 导出与导入</strong>
+              <strong style={{ fontSize: 15.5, color: 'var(--text-primary)' }}>跨电脑整包迁移 · 连项目一起搬家</strong>
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-              换电脑时导出项目编排、运行环境清单与设置，在新电脑一键导入（支持自动替换盘符/用户名路径，并自动下载缺失隔离环境）
+              支持将「全部/指定项目源码 + 编排配置 + 可选独立运行环境」打成一个归档包（.dockpack.tar.gz），到新电脑一键解压还原并自动接管
             </div>
           </div>
+          <MagneticPills
+            options={[
+              { key: 'full', label: '整包迁移（含项目代码）' },
+              { key: 'config', label: '仅导配置 (.json)' }
+            ]}
+            value={exportMode}
+            onChange={(v) => setExportMode(v as 'full' | 'config')}
+            variant="white-pill"
+            size="sm"
+            ariaLabel="切换迁移导出模式"
+          />
         </div>
+
+        {migrationProgress && (
+          <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
+            <div className="dock-between" style={{ fontSize: 12, marginBottom: 4 }}>
+              <strong>{migrationProgress.message}</strong>
+              <span className="dock-mono">{migrationProgress.percent}%</span>
+            </div>
+            <Progress percent={migrationProgress.percent} size="small" status="active" showInfo={false} />
+          </div>
+        )}
 
         <div className="dock-form-grid">
           <div className="dock-runtime-tile">
-            <strong style={{ color: 'var(--text-primary)' }}>1. 在旧电脑导出迁移包</strong>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              导出所有项目配置、前后端服务编排、所需运行环境清单与偏好设置（不包含大体积运行环境包与 venv）。
-            </div>
-            <div className="dock-row" style={{ marginTop: 4 }}>
+            <strong style={{ color: 'var(--text-primary)' }}>
+              1. 旧电脑导出（{exportMode === 'full' ? '整包归档 .dockpack.tar.gz' : '轻量配置 .json'}）
+            </strong>
+
+            {exportMode === 'full' ? (
+              <>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={`选择要打包的项目（留空默认打包全部 ${projects.length} 个项目）`}
+                  value={selectedProjectIds}
+                  onChange={setSelectedProjectIds}
+                  options={projects.map((p) => ({ value: p.id, label: `${p.name} (${p.services.length} 服务)` }))}
+                />
+                <div className="dock-row">
+                  <Switch size="small" checked={excludeHeavyDirs} onChange={setExcludeHeavyDirs} />
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>自动跳过 node_modules / .venv / target 等缓存（推荐）</span>
+                </div>
+                <div className="dock-row">
+                  <Switch size="small" checked={includeGit} onChange={setIncludeGit} />
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>保留项目 .git 仓库记录</span>
+                </div>
+                <div className="dock-row">
+                  <Switch size="small" checked={includeRuntimes} onChange={setIncludeRuntimes} />
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>连同已下载的隔离运行环境一起打包（纯离线搬家，体积较大）</span>
+                </div>
+              </>
+            ) : (
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                仅导出项目配置、前后端编排、所需运行环境清单与面板设置，不包含项目源码文件。
+              </div>
+            )}
+
+            <div className="dock-row">
               <Switch size="small" checked={includeSecrets} onChange={setIncludeSecrets} />
               <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>包含敏感环境变量与 MCP Token（默认脱敏）</span>
             </div>
+
             <div style={{ marginTop: 'auto', paddingTop: 6 }}>
               <Button variant="primary" size="sm" loading={exporting} icon={<Download size={14} />} onClick={handleExportMigration}>
-                导出迁移配置 (.json)
+                {exportMode === 'full' ? '选择保存位置并整包导出' : '导出配置文件 (.json)'}
               </Button>
             </div>
           </div>
 
           <div className="dock-runtime-tile">
-            <strong style={{ color: 'var(--text-primary)' }}>2. 在新电脑导入迁移包</strong>
+            <strong style={{ color: 'var(--text-primary)' }}>2. 新电脑一键解包导入</strong>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              选择旧电脑导出的 JSON 文件，可先预览并批量替换项目根路径前缀，再一键恢复所有项目并拉取缺失的隔离运行环境。
+              直接选择旧电脑导出的 <strong>.dockpack.tar.gz 整包</strong>（或 .json 轻包）：
+              整包会自动把项目源码解压到你选定的总目录，同时恢复离线运行环境或自动拉取缺失环境。
             </div>
             <input
               ref={fileInputRef}
               type="file"
               accept=".json,application/json"
               style={{ display: 'none' }}
-              onChange={handleFileChosen}
+              onChange={handleJsonBrowserFileChosen}
             />
-            <div style={{ marginTop: 'auto', paddingTop: 6 }}>
-              <Button variant="soft" size="sm" icon={<Upload size={14} />} onClick={() => fileInputRef.current?.click()}>
-                选择迁移文件并预览 (.json)
+            <div className="dock-row" style={{ marginTop: 'auto', paddingTop: 6 }}>
+              <Button variant="primary" size="sm" icon={<Upload size={14} />} onClick={handlePickNativeMigrationFile}>
+                选择迁移包 (.dockpack.tar.gz / .json)
+              </Button>
+              <Button variant="soft" size="sm" onClick={() => fileInputRef.current?.click()}>
+                浏览器上传 JSON
               </Button>
             </div>
           </div>
@@ -501,96 +659,155 @@ export const SettingsView: React.FC<{
 
       {/* Migration Import Preview Modal */}
       <Modal
-        open={Boolean(pendingBundle && preview)}
-        width={820}
-        title="导入跨电脑迁移包 · 预览与路径映射"
-        onCancel={() => {
-          setPendingBundle(null);
-          setPreview(null);
-        }}
+        open={Boolean((pendingFilePath || pendingBundle) && preview)}
+        width={840}
+        title={preview?.archiveMode === 'full' ? '导入整包迁移归档（含项目源码）· 预览与还原' : '导入迁移配置 · 预览与路径映射'}
+        onCancel={closeImportModal}
         footer={
           <div className="dock-row" style={{ justifyContent: 'flex-end' }}>
-            <Button
-              variant="soft"
-              onClick={() => {
-                setPendingBundle(null);
-                setPreview(null);
-              }}
-            >
-              取消
-            </Button>
+            <Button variant="soft" onClick={closeImportModal}>取消</Button>
             <Button variant="primary" loading={importing} onClick={handleConfirmImport}>
-              确认导入 ({preview?.projectsCount || 0} 个项目)
+              {preview?.archiveMode === 'full'
+                ? `一键解压并导入 (${preview?.projectsCount || 0} 个项目)`
+                : `确认导入 (${preview?.projectsCount || 0} 个项目)`}
             </Button>
           </div>
         }
-        styles={{ body: { maxHeight: '72vh', overflowY: 'auto' } }}
+        styles={{ body: { maxHeight: '74vh', overflowY: 'auto' } }}
       >
         {preview && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}>
             <div className="dock-row">
+              <Badge tone={preview.archiveMode === 'full' ? 'down' : 'info'}>
+                {preview.archiveMode === 'full' ? '整包归档（含项目源码）' : '纯配置迁移'}
+              </Badge>
               <Badge tone="info">共 {preview.projectsCount} 个项目</Badge>
-              {preview.conflictCount > 0 && <Badge tone="warn">同名冲突 {preview.conflictCount} 个</Badge>}
-              {preview.missingDirCount > 0 && <Badge tone="warn">本机路径待核对 {preview.missingDirCount} 个</Badge>}
-              {preview.missingRuntimes.length > 0 && (
-                <Badge tone="warn">缺失隔离环境 {preview.missingRuntimes.length} 个</Badge>
+              {pendingFileSize > 0 && (
+                <Badge tone="neutral">{(pendingFileSize / (1024 * 1024)).toFixed(1)} MB</Badge>
               )}
-              {preview.exportedAt && (
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  导出时间：{new Date(preview.exportedAt).toLocaleString()}
-                </span>
+              {preview.conflictCount > 0 && <Badge tone="warn">同名冲突 {preview.conflictCount} 个</Badge>}
+              {preview.includedRuntimes.length > 0 && (
+                <Badge tone="down">内含离线环境 {preview.includedRuntimes.length} 个</Badge>
+              )}
+              {preview.missingRuntimes.length > 0 && (
+                <Badge tone="warn">待下载环境 {preview.missingRuntimes.length} 个</Badge>
               )}
             </div>
 
-            {/* Path prefix remapping */}
-            <TitaniumCard style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <strong style={{ fontSize: 13 }}>路径前缀批量替换（可选：新电脑用户名或盘符不同时使用）</strong>
-              <div className="dock-row">
-                <Input
-                  className="dock-mono"
-                  style={{ flex: 1 }}
-                  placeholder="旧电脑路径前缀，如 C:\Users\oldname"
-                  value={pathFrom}
-                  onChange={(e) => setPathFrom(e.target.value)}
-                />
-                <span style={{ color: 'var(--text-muted)' }}>→</span>
-                <Input
-                  className="dock-mono"
-                  style={{ flex: 1 }}
-                  placeholder="新电脑路径前缀，如 D:\code"
-                  value={pathTo}
-                  onChange={(e) => setPathTo(e.target.value)}
-                />
-                <Button
-                  variant="soft"
-                  size="sm"
-                  icon={<FolderOpen size={13} />}
-                  onClick={async () => {
-                    const picked = await pickFolder(pathTo || undefined);
-                    if (picked && pendingBundle) {
-                      setPathTo(picked);
-                      await runPreview(pendingBundle, pathFrom, picked);
-                    }
-                  }}
-                >
-                  选目录
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => pendingBundle && runPreview(pendingBundle, pathFrom, pathTo)}
-                >
-                  刷新预览
-                </Button>
+            {importing && migrationProgress && (
+              <div>
+                <div className="dock-between" style={{ fontSize: 12, marginBottom: 4 }}>
+                  <strong>{migrationProgress.message}</strong>
+                  <span className="dock-mono">{migrationProgress.percent}%</span>
+                </div>
+                <Progress percent={migrationProgress.percent} size="small" status="active" showInfo={false} />
               </div>
-            </TitaniumCard>
+            )}
 
-            {/* Missing runtimes alert */}
+            {preview.archiveMode === 'full' ? (
+              <TitaniumCard style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong style={{ fontSize: 13 }}>新电脑项目解压存放总目录（所有打包的项目源码将自动解压到此目录下）</strong>
+                <div className="dock-row">
+                  <Input
+                    className="dock-mono"
+                    style={{ flex: 1 }}
+                    placeholder="例如 D:\Projects"
+                    value={targetProjectsDir}
+                    onChange={(e) => setTargetProjectsDir(e.target.value)}
+                  />
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    icon={<FolderOpen size={13} />}
+                    onClick={async () => {
+                      const picked = await pickFolder(targetProjectsDir || undefined);
+                      if (picked) {
+                        setTargetProjectsDir(picked);
+                        await refreshImportPreview(pendingFilePath, pendingBundle, picked, pathFrom, pathTo);
+                      }
+                    }}
+                  >
+                    选择目录
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => refreshImportPreview(pendingFilePath, pendingBundle, targetProjectsDir, pathFrom, pathTo)}
+                  >
+                    刷新预览
+                  </Button>
+                </div>
+              </TitaniumCard>
+            ) : (
+              <TitaniumCard style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong style={{ fontSize: 13 }}>路径前缀批量替换（可选：新电脑用户名或盘符不同时使用）</strong>
+                <div className="dock-row">
+                  <Input
+                    className="dock-mono"
+                    style={{ flex: 1 }}
+                    placeholder="旧电脑路径前缀，如 C:\Users\oldname"
+                    value={pathFrom}
+                    onChange={(e) => setPathFrom(e.target.value)}
+                  />
+                  <span style={{ color: 'var(--text-muted)' }}>→</span>
+                  <Input
+                    className="dock-mono"
+                    style={{ flex: 1 }}
+                    placeholder="新电脑路径前缀，如 D:\code"
+                    value={pathTo}
+                    onChange={(e) => setPathTo(e.target.value)}
+                  />
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    icon={<FolderOpen size={13} />}
+                    onClick={async () => {
+                      const picked = await pickFolder(pathTo || undefined);
+                      if (picked) {
+                        setPathTo(picked);
+                        await refreshImportPreview(pendingFilePath, pendingBundle, targetProjectsDir, pathFrom, picked);
+                      }
+                    }}
+                  >
+                    选目录
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => refreshImportPreview(pendingFilePath, pendingBundle, targetProjectsDir, pathFrom, pathTo)}
+                  >
+                    刷新预览
+                  </Button>
+                </div>
+              </TitaniumCard>
+            )}
+
+            {preview.includedRuntimes.length > 0 && (
+              <Alert
+                type="success"
+                showIcon
+                message="归档内已包含以下离线独立运行环境（可直接解压使用，无需联网下载）"
+                description={
+                  <div className="dock-between" style={{ marginTop: 6 }}>
+                    <div className="dock-row">
+                      {preview.includedRuntimes.map((r) => (
+                        <Badge key={r.key} tone="down">{r.key}</Badge>
+                      ))}
+                    </div>
+                    <div className="dock-row">
+                      <Switch size="small" checked={restoreBundledRts} onChange={setRestoreBundledRts} />
+                      <span style={{ fontSize: 12 }}>恢复包内离线环境</span>
+                    </div>
+                  </div>
+                }
+              />
+            )}
+
             {preview.missingRuntimes.length > 0 && (
               <Alert
                 type="warning"
                 showIcon
-                message="检测到目标电脑尚未安装以下隔离运行环境"
+                message="目标电脑尚未安装以下隔离运行环境"
                 description={
                   <div className="dock-between" style={{ marginTop: 6 }}>
                     <div className="dock-row">
@@ -600,7 +817,7 @@ export const SettingsView: React.FC<{
                     </div>
                     <div className="dock-row">
                       <Switch size="small" checked={autoInstallRts} onChange={setAutoInstallRts} />
-                      <span style={{ fontSize: 12 }}>导入后自动后台下载全部缺失环境</span>
+                      <span style={{ fontSize: 12 }}>导入后自动后台下载缺失环境</span>
                     </div>
                   </div>
                 }
@@ -613,15 +830,19 @@ export const SettingsView: React.FC<{
               pagination={false}
               dataSource={preview.projects}
               columns={[
-                { title: '项目', dataIndex: 'name', width: 150, render: (v, r) => <strong>{v} ({r.servicesCount} 服务)</strong> },
-                { title: '导入后根目录', dataIndex: 'newRootDir', render: (v) => <span className="dock-mono" style={{ fontSize: 11.5 }}>{v}</span> },
+                { title: '项目', dataIndex: 'name', width: 155, render: (v, r) => <strong>{v} ({r.servicesCount} 服务)</strong> },
+                { title: preview.archiveMode === 'full' ? '解压后目录' : '导入后根目录', dataIndex: 'newRootDir', render: (v) => <span className="dock-mono" style={{ fontSize: 11.5 }}>{v}</span> },
                 {
-                  title: '检查',
-                  width: 155,
+                  title: '状态',
+                  width: 175,
                   render: (_, r) => (
                     <div className="dock-row" style={{ gap: 4 }}>
-                      <Badge tone={r.existsOnDisk ? 'down' : 'warn'}>{r.existsOnDisk ? '目录存在' : '目录未找到'}</Badge>
-                      {r.conflict && <Badge tone="warn">已存在</Badge>}
+                      {r.hasBundledFiles ? (
+                        <Badge tone="down">含项目源码</Badge>
+                      ) : (
+                        <Badge tone={r.existsOnDisk ? 'down' : 'warn'}>{r.existsOnDisk ? '目录存在' : '目录未找到'}</Badge>
+                      )}
+                      {r.conflict && <Badge tone="warn">同名冲突</Badge>}
                     </div>
                   )
                 }
@@ -630,10 +851,10 @@ export const SettingsView: React.FC<{
 
             <div className="dock-between">
               <div className="dock-row">
-                <span style={{ fontSize: 12.5 }}>同名项目冲突处理：</span>
+                <span style={{ fontSize: 12.5 }}>同名项目/目录冲突处理：</span>
                 <Select
                   size="small"
-                  style={{ width: 145 }}
+                  style={{ width: 150 }}
                   value={conflictStrategy}
                   onChange={(v) => setConflictStrategy(v)}
                   options={[

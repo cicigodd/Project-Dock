@@ -72,6 +72,9 @@ export function normalizeService(raw, idx = 0) {
     name: String(raw?.name || id).trim(),
     role,
     cwd: String(raw?.cwd ?? '.').trim() || '.',
+    sourceCwd: String(raw?.sourceCwd ?? raw?.cwd ?? '.').trim() || '.',
+    artifactPath: String(raw?.artifactPath ?? '').trim(),
+    buildBeforeDeploy: Boolean(raw?.buildBeforeDeploy),
     mode,
     command: String(raw?.command ?? '').trim(),
     installCommand: String(raw?.installCommand ?? '').trim(),
@@ -140,7 +143,10 @@ export function normalizeProject(raw) {
     name,
     description: String(raw?.description || '').trim(),
     group: String(raw?.group || '默认分组').trim() || '默认分组',
+    deployMode: raw?.deployMode === 'linked' ? 'linked' : 'managed',
+    sourceDir: raw?.sourceDir ? path.resolve(String(raw.sourceDir)) : '',
     rootDir,
+    deployedAt: raw?.deployedAt || null,
     autoStart: Boolean(raw?.autoStart),
     createdAt: raw?.createdAt || now,
     updatedAt: now,
@@ -171,6 +177,7 @@ export class Store {
 
     this.settings = await this._loadSettings();
     await fs.mkdir(this.settings.runtimesDir, { recursive: true });
+    await fs.mkdir(this.settings.appsDir, { recursive: true });
     this.projects = await this._loadProjects();
     return this;
   }
@@ -180,6 +187,7 @@ export class Store {
       port: 18080,
       host: '127.0.0.1',
       runtimesDir: path.join(this.dataDir, 'runtimes'),
+      appsDir: path.join(this.dataDir, 'apps'),
       mirrorMode: 'china', // 'china' | 'official' | 'custom'
       customMirrors: {},
       injectPackageMirrors: true,
@@ -215,6 +223,7 @@ export class Store {
       const merged = { ...defaults, ...raw };
       if (!merged.mcpToken) merged.mcpToken = defaults.mcpToken;
       if (!merged.runtimesDir) merged.runtimesDir = defaults.runtimesDir;
+      if (!merged.appsDir) merged.appsDir = defaults.appsDir;
       return merged;
     } catch {
       return defaults;
@@ -242,7 +251,7 @@ export class Store {
   async updateSettings(patch) {
     const next = { ...this.settings };
     const allowed = [
-      'port', 'host', 'runtimesDir', 'mirrorMode', 'customMirrors',
+      'port', 'host', 'runtimesDir', 'appsDir', 'mirrorMode', 'customMirrors',
       'injectPackageMirrors', 'mcpAuthEnabled', 'mcpToken',
       'minimizeToTray', 'stopProjectsOnQuit', 'theme', 'autoStartApp', 'allowLanStatic'
     ];
@@ -252,7 +261,9 @@ export class Store {
     next.port = Number(next.port) || 18080;
     next.host = next.host || '127.0.0.1';
     next.runtimesDir = path.resolve(String(next.runtimesDir || path.join(this.dataDir, 'runtimes')));
+    next.appsDir = path.resolve(String(next.appsDir || path.join(this.dataDir, 'apps')));
     await fs.mkdir(next.runtimesDir, { recursive: true });
+    await fs.mkdir(next.appsDir, { recursive: true });
     this.settings = next;
     await this._atomicWriteJson(this.settingsFile, this.settings);
     return this.getSettings();

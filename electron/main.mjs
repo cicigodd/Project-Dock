@@ -176,6 +176,33 @@ function registerIpc() {
     return result.filePaths[0];
   });
 
+  ipcMain.handle('dock:pickFile', async (_evt, opts = {}) => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: opts.title || '选择文件',
+      defaultPath: opts.defaultPath || undefined,
+      filters: opts.filters || [
+        { name: 'Project Dock 迁移文件', extensions: ['gz', 'json'] },
+        { name: '所有文件', extensions: ['*'] }
+      ],
+      properties: ['openFile']
+    });
+    if (result.canceled || !result.filePaths?.length) return null;
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('dock:saveFile', async (_evt, opts = {}) => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: opts.title || '保存迁移归档文件',
+      defaultPath: opts.defaultPath || 'project-dock-backup.dockpack.tar.gz',
+      filters: opts.filters || [
+        { name: 'Project Dock 整包归档 (*.dockpack.tar.gz)', extensions: ['gz'] },
+        { name: '所有文件', extensions: ['*'] }
+      ]
+    });
+    if (result.canceled || !result.filePath) return null;
+    return result.filePath;
+  });
+
   ipcMain.handle('dock:openExternal', async (_evt, targetUrl) => {
     const str = String(targetUrl || '');
     if (/^https?:\/\//i.test(str)) {
