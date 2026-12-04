@@ -194,3 +194,34 @@
   font-weight: 600;
   color: var(--text-secondary);
 }
+
+/* Crisp high-contrast Ant Design Switch in both Daylight Light and Obsidian Dark */
+.ant-switch {
+  flex-shrink: 0;
+  background: rgba(100, 116, 139, 0.36) !important;
+  border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme='dark'] .ant-switch {
+  background: rgba(148, 163, 184, 0.28) !important;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.ant-switch:hover:not(.ant-switch-disabled) {
+  background: rgba(100, 116, 139, 0.48) !important;
+}
+
+.ant-switch.ant-switch-checked {
+  background: #10b981 !important;
+  border-color: #059669 !important;
+}
+
+.ant-switch.ant-switch-checked:hover:not(.ant-switch-disabled) {
+  background: #059669 !important;
+}
+
+.ant-switch .ant-switch-handle::before {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32) !important;
+}

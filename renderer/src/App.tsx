@@ -326,12 +326,23 @@ const ThemedRoot: React.FC = () => {
       theme={{
         algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
-          colorPrimary: isDark ? '#f8fafc' : '#0f172a',
+          colorPrimary: isDark ? '#3b82f6' : '#2563eb',
           colorBgContainer: isDark ? '#121722' : '#ffffff',
           colorBgElevated: isDark ? '#171f30' : '#ffffff',
           borderRadius: 12,
           fontFamily:
             '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif'
+        },
+        components: {
+          Switch: {
+            colorPrimary: '#10b981',
+            colorPrimaryHover: '#059669',
+            handleBg: '#ffffff',
+            handleShadow: '0 2px 5px rgba(15, 23, 42, 0.28)'
+          },
+          Button: {
+            primaryColor: '#ffffff'
+          }
         }
       }}
     >
