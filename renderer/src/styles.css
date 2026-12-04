@@ -16,10 +16,6 @@
   padding: 22px 24px 36px;
 }
 
-.dock-main.has-drawer {
-  padding-bottom: 310px;
-}
-
 .dock-bento-kpi {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

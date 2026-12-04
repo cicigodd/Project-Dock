@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Input, Select } from 'antd';
-import { X, Trash2, Copy } from 'lucide-react';
-import { Button, MagneticPills } from '../ui';
+import { Input, Modal, Select, Switch } from 'antd';
+import { Trash2, Copy, Maximize2, Minimize2, Terminal } from 'lucide-react';
+import { Badge, Button, MagneticPills } from '../ui';
 import type { LogEntry, ProjectItem } from '../types';
 
 interface Props {
@@ -25,6 +25,8 @@ export const LogDrawer: React.FC<Props> = ({
 }) => {
   const [streamFilter, setStreamFilter] = useState<'all' | 'stdout' | 'stderr'>('all');
   const [grep, setGrep] = useState('');
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [maximized, setMaximized] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const tabOptions = useMemo(() => {
@@ -43,82 +45,117 @@ export const LogDrawer: React.FC<Props> = ({
   });
 
   useEffect(() => {
-    if (bodyRef.current) {
+    if (autoScroll && bodyRef.current) {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
     }
-  }, [visibleLogs.length]);
-
-  if (!project) return null;
+  }, [visibleLogs.length, autoScroll]);
 
   return (
-    <div className="dock-log-drawer">
-      <div className="dock-log-head">
-        <div className="dock-row">
-          <strong style={{ color: 'var(--text-primary)', fontSize: 13 }}>实时日志 · {project.name}</strong>
-          <MagneticPills
-            options={tabOptions}
-            value={activeServiceId || '__all__'}
-            onChange={(k) => onSelectService(k === '__all__' ? null : k)}
-            variant="white-pill"
-            size="sm"
-            ariaLabel="切换服务日志"
-          />
-        </div>
+    <Modal
+      open={Boolean(project)}
+      centered
+      width={maximized ? '94vw' : 980}
+      onCancel={onClose}
+      footer={null}
+      title={
+        project ? (
+          <div className="dock-between" style={{ paddingRight: 28 }}>
+            <div className="dock-row">
+              <Terminal size={16} style={{ color: 'var(--text-primary)' }} />
+              <span>实时运行日志 · {project.name}</span>
+              <Badge tone="neutral">{visibleLogs.length} 行</Badge>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              onClick={() => setMaximized((v) => !v)}
+            >
+              {maximized ? '还原窗口' : '放大全屏'}
+            </Button>
+          </div>
+        ) : null
+      }
+    >
+      {project && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 4 }}>
+          <div className="dock-between">
+            <MagneticPills
+              options={tabOptions}
+              value={activeServiceId || '__all__'}
+              onChange={(k) => onSelectService(k === '__all__' ? null : k)}
+              variant="white-pill"
+              size="sm"
+              ariaLabel="切换服务日志"
+            />
 
-        <div className="dock-row">
-          <Select
-            size="small"
-            style={{ width: 96 }}
-            value={streamFilter}
-            onChange={(v) => setStreamFilter(v)}
-            options={[
-              { value: 'all', label: '全部流' },
-              { value: 'stdout', label: 'stdout' },
-              { value: 'stderr', label: '仅错误' }
-            ]}
-          />
-          <Input
-            size="small"
-            allowClear
-            style={{ width: 165 }}
-            placeholder="过滤关键词..."
-            value={grep}
-            onChange={(e) => setGrep(e.target.value)}
-          />
-          <Button
-            variant="soft"
-            size="sm"
-            icon={<Copy size={12} />}
-            onClick={async () => {
-              await navigator.clipboard.writeText(visibleLogs.map((l) => `[${l.serviceId}] ${l.text}`).join('\n'));
-              notify('已复制当前日志');
+            <div className="dock-row">
+              <Select
+                size="small"
+                style={{ width: 98 }}
+                value={streamFilter}
+                onChange={(v) => setStreamFilter(v)}
+                options={[
+                  { value: 'all', label: '全部流' },
+                  { value: 'stdout', label: 'stdout' },
+                  { value: 'stderr', label: '仅错误' }
+                ]}
+              />
+              <Input
+                size="small"
+                allowClear
+                style={{ width: 185 }}
+                placeholder="搜索日志关键词..."
+                value={grep}
+                onChange={(e) => setGrep(e.target.value)}
+              />
+              <div className="dock-row" style={{ gap: 5 }}>
+                <Switch size="small" checked={autoScroll} onChange={setAutoScroll} />
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>自动滚底</span>
+              </div>
+              <Button
+                variant="soft"
+                size="sm"
+                icon={<Copy size={12} />}
+                onClick={async () => {
+                  await navigator.clipboard.writeText(
+                    visibleLogs.map((l) => `${l.ts} [${l.serviceId}/${l.stream}] ${l.text}`).join('\n')
+                  );
+                  notify('已复制当前日志');
+                }}
+              >
+                复制
+              </Button>
+              <Button variant="soft" size="sm" icon={<Trash2 size={12} />} onClick={onClear}>
+                清空
+              </Button>
+            </div>
+          </div>
+
+          <div
+            className="dock-log-body"
+            ref={bodyRef}
+            style={{
+              height: maximized ? '72vh' : '54vh',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-subtle)'
             }}
           >
-            复制
-          </Button>
-          <Button variant="soft" size="sm" icon={<Trash2 size={12} />} onClick={onClear}>
-            清空
-          </Button>
-          <Button variant="ghost" size="sm" style={{ padding: '4px 6px' }} onClick={onClose}>
-            <X size={14} />
-          </Button>
+            {visibleLogs.length === 0 ? (
+              <div style={{ color: '#64748b' }}>暂无日志输出...</div>
+            ) : (
+              visibleLogs.map((l, idx) => (
+                <div key={idx} className={l.stream === 'stderr' ? 'dock-log-err' : undefined}>
+                  <span className="dock-log-meta">
+                    {new Date(l.ts).toLocaleTimeString()} [{l.serviceId}]
+                  </span>
+                  {l.text}
+                </div>
+              ))
+            )}
+          </div>
         </div>
-      </div>
-
-      <div className="dock-log-body" ref={bodyRef}>
-        {visibleLogs.length === 0 ? (
-          <div style={{ color: '#64748b' }}>暂无日志输出...</div>
-        ) : (
-          visibleLogs.map((l, idx) => (
-            <div key={idx} className={l.stream === 'stderr' ? 'dock-log-err' : undefined}>
-              <span className="dock-log-meta">
-                {new Date(l.ts).toLocaleTimeString()} [{l.serviceId}]
-              </span>
-              {l.text}
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 };

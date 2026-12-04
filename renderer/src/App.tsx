@@ -236,7 +236,7 @@ const DockInner: React.FC = () => {
         </div>
       </header>
 
-      <main className={`dock-main ${activeLogProject ? 'has-drawer' : ''}`}>
+      <main className="dock-main">
         {!ready ? (
           <BentoDashboardSkeleton />
         ) : (

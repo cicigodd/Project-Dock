@@ -418,14 +418,16 @@ export const ProjectsView: React.FC<Props> = ({
                               </Button>
                             )}
                             {svc.mode === 'process' && (
-                              <Button
-                                variant="soft"
-                                size="sm"
-                                icon={<Terminal size={12} />}
-                                onClick={() => runAction(`term:${proj.id}:${svc.id}`, () => api.openTerminal(proj.id, svc.id))}
-                              >
-                                隔离终端
-                              </Button>
+                              <Tooltip title="打开已注入该项目独立隔离运行环境（Node/Python/JDK/venv）的 PowerShell 终端，敲命令不影响宿主机环境">
+                                <Button
+                                  variant="soft"
+                                  size="sm"
+                                  icon={<Terminal size={12} />}
+                                  onClick={() => runAction(`term:${proj.id}:${svc.id}`, () => api.openTerminal(proj.id, svc.id), '已打开隔离终端窗口')}
+                                >
+                                  隔离终端
+                                </Button>
+                              </Tooltip>
                             )}
                             <Button variant="ghost" size="sm" onClick={() => onOpenLogs(proj.id, svc.id)}>
                               日志

@@ -704,7 +704,9 @@ export class ProcessManager extends EventEmitter {
   }
 
   /**
-   * Opens an interactive Windows PowerShell window pre-loaded with the service's isolated runtimes!
+   * Opens a visible interactive Windows PowerShell window pre-loaded with the service's isolated runtimes.
+   * Uses a temporary UTF-8 BOM .ps1 script + Start-Process so Chinese paths, parentheses, and Electron GUI
+   * console inheritance never break terminal launch.
    */
   async openIsolatedTerminal(projectId, serviceId) {
     const project = this.store.getProject(projectId);
@@ -720,19 +722,52 @@ export class ProcessManager extends EventEmitter {
       siblingPorts: this._collectSiblingPorts(project)
     });
 
-    const rtLabel = built.resolvedRuntimes.map((r) => r.key).join(', ') || 'None';
-    const banner = `Write-Host '=== Project Dock 隔离终端: ${project.name} / ${service.name} (${rtLabel}) ===' -ForegroundColor Cyan`;
-    const child = spawn(
-      'cmd.exe',
-      ['/c', 'start', `"Project Dock - ${service.name}"`, 'powershell.exe', '-NoExit', '-Command', banner],
-      {
-        cwd: built.cwd,
-        env: built.env,
-        detached: true,
-        stdio: 'ignore'
-      }
-    );
-    child.unref();
+    if (!fsSync.existsSync(built.cwd)) {
+      throw new Error(`服务目录不存在: ${built.cwd}`);
+    }
+
+    const rtLabel = built.resolvedRuntimes.map((r) => r.key).join(', ') || '未绑定独立运行时';
+    const psEscape = (s) => String(s).replace(/'/g, "''");
+    const scriptPath = path.join(this.store.downloadsDir, `dock-term-${Date.now()}.ps1`);
+    await fs.mkdir(this.store.downloadsDir, { recursive: true });
+
+    const scriptLines = [
+      `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`,
+      `$Host.UI.RawUI.WindowTitle = '${psEscape(`Project Dock 隔离终端 - ${project.name} / ${service.name}`)}'`,
+      `Set-Location -LiteralPath '${psEscape(built.cwd)}'`,
+      `Write-Host '============================================================' -ForegroundColor DarkCyan`,
+      `Write-Host '  Project Dock 隔离终端' -ForegroundColor Cyan`,
+      `Write-Host '  项目 / 服务 : ${psEscape(`${project.name} / ${service.name}`)}' -ForegroundColor White`,
+      `Write-Host '  当前工作目录: ${psEscape(built.cwd)}' -ForegroundColor Gray`,
+      `Write-Host '  已注入环境  : ${psEscape(rtLabel)} (${service.isolation})' -ForegroundColor Green`,
+      `Write-Host '============================================================' -ForegroundColor DarkCyan`,
+      `Write-Host ''`
+    ];
+    // Write UTF-8 with BOM so Windows PowerShell 5.1 reads Chinese characters cleanly
+    await fs.writeFile(scriptPath, `\uFEFF${scriptLines.join('\r\n')}\r\n`, 'utf8');
+
+    const launcherCmd = `Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoLogo','-NoExit','-ExecutionPolicy','Bypass','-File','${psEscape(scriptPath)}') -WorkingDirectory '${psEscape(built.cwd)}'`;
+    await new Promise((resolve, reject) => {
+      const helper = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', launcherCmd],
+        {
+          cwd: built.cwd,
+          env: built.env,
+          windowsHide: true
+        }
+      );
+      let errText = '';
+      helper.stderr?.on('data', (d) => (errText += d.toString('utf8')));
+      helper.on('error', reject);
+      helper.on('close', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`启动隔离终端失败 (exit ${code}): ${errText.slice(0, 300)}`));
+      });
+    });
+
+    // Clean up temp script after PowerShell has read it
+    setTimeout(() => fs.rm(scriptPath, { force: true }).catch(() => {}), 15000);
     return { opened: true, cwd: built.cwd, runtimes: built.resolvedRuntimes.map((r) => r.key) };
   }
 
