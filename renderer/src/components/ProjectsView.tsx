@@ -267,20 +267,18 @@ export const ProjectsView: React.FC<Props> = ({
                     )}
 
                     <Tooltip title="开机随母座自启">
-                      <span style={{ display: 'inline-flex' }}>
-                        <Switch
-                          size="sm"
-                          ariaLabel="开机随母座自启"
-                          checked={proj.autoStart}
-                          onChange={(checked) =>
-                            runAction(
-                              `auto:${proj.id}`,
-                              () => api.saveProject({ ...proj, autoStart: checked }),
-                              checked ? '已开启随母座自启' : '已关闭随母座自启'
-                            )
-                          }
-                        />
-                      </span>
+                      <Switch
+                        size="sm"
+                        ariaLabel="开机随母座自启"
+                        checked={proj.autoStart}
+                        onChange={(checked) =>
+                          runAction(
+                            `auto:${proj.id}`,
+                            () => api.saveProject({ ...proj, autoStart: checked }),
+                            checked ? '已开启随母座自启' : '已关闭随母座自启'
+                          )
+                        }
+                      />
                     </Tooltip>
 
                     {proj.deployMode === 'managed' && proj.sourceDir && (
