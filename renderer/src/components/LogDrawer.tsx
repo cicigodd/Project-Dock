@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2, Copy, Terminal } from 'lucide-react';
-import { Badge, Button, Input, MagneticPills, Modal, Select, Switch } from '@cicig/vela-ui';
+import { Badge, Button, Input, MagneticPills, Modal, Select, Switch } from '@cicigodd/vela-ui';
 import type { LogEntry, ProjectItem } from '../types';
 
 interface Props {

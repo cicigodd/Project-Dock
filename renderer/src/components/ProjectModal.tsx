@@ -10,7 +10,7 @@ import {
   Select,
   Switch,
   TitaniumCard
-} from '@cicig/vela-ui';
+} from '@cicigodd/vela-ui';
 import { api, errMsg, pickFolder } from '../api';
 import type { ProjectItem, RuntimeOverview, RuntimeType, ServiceConfig } from '../types';
 

@@ -23,7 +23,7 @@ import {
   VelaProvider,
   useTheme,
   useToast
-} from '@cicig/vela-ui';
+} from '@cicigodd/vela-ui';
 import { BrandLogo } from './components/BrandLogo';
 import { api, errMsg, getApiBaseUrl, initApiClient } from './api';
 import type {

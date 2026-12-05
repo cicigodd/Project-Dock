@@ -10,7 +10,7 @@ import {
   SectionHeader,
   Select,
   TitaniumCard
-} from '@cicig/vela-ui';
+} from '@cicigodd/vela-ui';
 import { api, errMsg } from '../api';
 import type { DockSettings, RuntimeOverview, RuntimeTask, RuntimeType } from '../types';
 

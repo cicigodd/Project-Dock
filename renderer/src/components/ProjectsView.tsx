@@ -17,7 +17,7 @@ import {
   Switch,
   TitaniumCard,
   Tooltip
-} from '@cicig/vela-ui';
+} from '@cicigodd/vela-ui';
 import { api, errMsg, openFolder, openUrl } from '../api';
 import type { ProjectItem, RuntimeOverview } from '../types';
 

@@ -18,7 +18,7 @@ import {
   Switch,
   Table,
   TitaniumCard
-} from '@cicig/vela-ui';
+} from '@cicigodd/vela-ui';
 import { api, errMsg, openUrl, pickFolder, pickMigrationFile, saveArchiveFile } from '../api';
 import type { DockSettings, McpAuditEntry, McpInfo, MigrationProgress, PortInspectItem, ProjectItem } from '../types';
 

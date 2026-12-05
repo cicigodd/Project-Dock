@@ -19,8 +19,6 @@
 
 ## 从源码构建
 
-> 说明：渲染层 UI 依赖同级目录组件库 `@cicig/vela-ui`（`file:../vela-ui`）。如果你仅需使用桌面端，直接下载 Releases 安装包即可；从源码构建需在同级目录准备好 `vela-ui`。
-
 ```bash
 # 安装依赖
 npm install
