@@ -600,8 +600,11 @@ export class ProcessManager extends EventEmitter {
       for (const d of s.dependsOn || []) hasDependent.add(d.serviceId);
     }
 
-    for (const svc of ordered) {
-      const needWait = waitForPort || hasDependent.has(svc.id);
+    for (let i = 0; i < ordered.length; i++) {
+      const svc = ordered[i];
+      const isLast = i === ordered.length - 1;
+      const waitSequential = !isLast && svc.mode === 'process' && Boolean(svc.expectedPort);
+      const needWait = waitForPort || hasDependent.has(svc.id) || waitSequential;
       await this.startService(projectId, svc.id, { waitForPort: needWait, timeoutSec });
     }
     return this.getProjectWithState(project);

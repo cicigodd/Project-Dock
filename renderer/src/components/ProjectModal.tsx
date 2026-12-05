@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FolderOpen, Plus, Trash2, Download } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, Download, ArrowUp, ArrowDown } from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -303,6 +303,16 @@ export const ProjectModal: React.FC<Props> = ({
     updateService(idx, { runtimes: [{ type: type as RuntimeType, version }] });
   };
 
+  const moveService = (idx: number, delta: -1 | 1) => {
+    setForm((prev) => {
+      const target = idx + delta;
+      if (target < 0 || target >= prev.services.length) return prev;
+      const services = [...prev.services];
+      [services[idx], services[target]] = [services[target], services[idx]];
+      return { ...prev, services };
+    });
+  };
+
   const handleAddService = () => {
     setForm((prev) => {
       const nextKind: ServiceKind = prev.services.some((s) => inferServiceKind(s) === 'static')
@@ -516,17 +526,39 @@ export const ProjectModal: React.FC<Props> = ({
             >
               <div className="dock-between">
                 <strong style={{ color: 'var(--vela-text)' }}>
-                  服务 #{idx + 1} · {svc.name || svc.id}
+                  #{idx + 1} · {svc.name || svc.id}
                 </strong>
                 {form.services.length > 1 && (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    icon={<Trash2 size={13} />}
-                    onClick={() => setForm({ ...form, services: form.services.filter((_, i) => i !== idx) })}
-                  >
-                    移除服务
-                  </Button>
+                  <div className="dock-row" style={{ gap: 6 }}>
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      disabled={idx === 0}
+                      icon={<ArrowUp size={13} />}
+                      onClick={() => moveService(idx, -1)}
+                      aria-label={`上移服务 ${idx + 1}`}
+                    >
+                      上移
+                    </Button>
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      disabled={idx === form.services.length - 1}
+                      icon={<ArrowDown size={13} />}
+                      onClick={() => moveService(idx, 1)}
+                      aria-label={`下移服务 ${idx + 1}`}
+                    >
+                      下移
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      icon={<Trash2 size={13} />}
+                      onClick={() => setForm({ ...form, services: form.services.filter((_, i) => i !== idx) })}
+                    >
+                      移除
+                    </Button>
+                  </div>
                 )}
               </div>
 
