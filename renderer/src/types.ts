@@ -174,6 +174,7 @@ export interface DockSettings {
   theme: 'dark' | 'light';
   autoStartApp: boolean;
   allowLanStatic: boolean;
+  groups?: string[];
 }
 
 export interface McpAuditEntry {

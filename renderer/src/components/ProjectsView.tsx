@@ -24,6 +24,8 @@ import type { ProjectItem, RuntimeOverview } from '../types';
 interface Props {
   projects: ProjectItem[];
   runtimes: RuntimeOverview | null;
+  groups: string[];
+  onCreateGroup: (name: string) => Promise<string | null>;
   onRefresh: () => void;
   onCreateNew: () => void;
   onEditProject: (p: ProjectItem) => void;
@@ -51,6 +53,8 @@ function statusBadge(status?: string) {
 export const ProjectsView: React.FC<Props> = ({
   projects,
   runtimes,
+  groups,
+  onCreateGroup,
   onRefresh,
   onCreateNew,
   onEditProject,
@@ -59,14 +63,25 @@ export const ProjectsView: React.FC<Props> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('全部');
+  const [addingGroup, setAddingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const groupOptions = useMemo(() => {
-    const set = new Set<string>(['全部']);
+    const set = new Set<string>(['全部', ...groups]);
     for (const p of projects) set.add(p.group || '默认分组');
     return Array.from(set).map((g) => ({ key: g, label: g }));
-  }, [projects]);
+  }, [groups, projects]);
+
+  const submitNewGroup = async () => {
+    const created = await onCreateGroup(newGroupName);
+    if (created) {
+      setGroup(created);
+      setNewGroupName('');
+      setAddingGroup(false);
+    }
+  };
 
   const activeGroup = groupOptions.some((g) => g.key === group) ? group : '全部';
 
@@ -132,14 +147,49 @@ export const ProjectsView: React.FC<Props> = ({
       </TitaniumCard>
 
       <div className="dock-between">
-        <MagneticPills
-          options={groupOptions}
-          value={activeGroup}
-          onChange={setGroup}
-          variant="dark-pill"
-          size="sm"
-          ariaLabel="项目分组筛选"
-        />
+        <div className="dock-row" style={{ gap: 8 }}>
+          <MagneticPills
+            options={groupOptions}
+            value={activeGroup}
+            onChange={setGroup}
+            variant="dark-pill"
+            size="sm"
+            ariaLabel="项目分组筛选"
+          />
+          {addingGroup ? (
+            <div className="dock-row" style={{ gap: 6 }}>
+              <Input
+                style={{ width: 132 }}
+                placeholder="新分组名"
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') submitNewGroup();
+                  if (e.key === 'Escape') {
+                    setAddingGroup(false);
+                    setNewGroupName('');
+                  }
+                }}
+                autoFocus
+              />
+              <Button variant="primary" size="sm" onClick={submitNewGroup}>确定</Button>
+              <Button
+                variant="soft"
+                size="sm"
+                onClick={() => {
+                  setAddingGroup(false);
+                  setNewGroupName('');
+                }}
+              >
+                取消
+              </Button>
+            </div>
+          ) : (
+            <Button variant="soft" size="sm" icon={<Plus size={13} />} onClick={() => setAddingGroup(true)}>
+              新建分组
+            </Button>
+          )}
+        </div>
         <Input
           allowClear
           prefix={<Search size={14} />}

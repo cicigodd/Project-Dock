@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { DockDaemon } from '../core/daemon.mjs';
-import { maskEnv } from '../core/store.mjs';
+import { Store, maskEnv } from '../core/store.mjs';
 import { buildServiceEnv } from '../core/env-builder.mjs';
 import { detectProjectDirectory } from '../core/project-detector.mjs';
 
@@ -609,5 +609,22 @@ test('Managed Deployment Isolation: deployed app in appsDir stays unaffected whe
     await daemon.stop({ stopManagedProjects: true });
     await fs.rm(dataDir, { recursive: true, force: true });
     await fs.rm(srcDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('Store persists and normalizes custom project groups', async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'project-dock-groups-'));
+  try {
+    const store = new Store(dataDir);
+    await store.init();
+    assert.deepEqual(store.getSettings().groups, ['默认分组']);
+    const updated = await store.updateSettings({ groups: ['AI工具', '全部', '', 'AI工具', ' 内部服务 '] });
+    assert.deepEqual(updated.groups, ['默认分组', 'AI工具', '内部服务']);
+
+    const reloaded = new Store(dataDir);
+    await reloaded.init();
+    assert.deepEqual(reloaded.getSettings().groups, ['默认分组', 'AI工具', '内部服务']);
+  } finally {
+    await fs.rm(dataDir, { recursive: true, force: true });
   }
 });

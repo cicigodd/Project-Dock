@@ -197,8 +197,20 @@ export class Store {
       stopProjectsOnQuit: false,
       theme: 'dark',
       autoStartApp: false,
-      allowLanStatic: false
+      allowLanStatic: false,
+      groups: ['默认分组']
     };
+  }
+
+  _normalizeGroups(list) {
+    const out = ['默认分组'];
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        const name = String(item || '').trim();
+        if (name && name !== '全部' && !out.includes(name)) out.push(name);
+      }
+    }
+    return out;
   }
 
   async _atomicWriteJson(filePath, data) {
@@ -224,6 +236,7 @@ export class Store {
       if (!merged.mcpToken) merged.mcpToken = defaults.mcpToken;
       if (!merged.runtimesDir) merged.runtimesDir = defaults.runtimesDir;
       if (!merged.appsDir) merged.appsDir = defaults.appsDir;
+      merged.groups = this._normalizeGroups(merged.groups);
       return merged;
     } catch {
       return defaults;
@@ -253,11 +266,12 @@ export class Store {
     const allowed = [
       'port', 'host', 'runtimesDir', 'appsDir', 'mirrorMode', 'customMirrors',
       'injectPackageMirrors', 'mcpAuthEnabled', 'mcpToken',
-      'minimizeToTray', 'stopProjectsOnQuit', 'theme', 'autoStartApp', 'allowLanStatic'
+      'minimizeToTray', 'stopProjectsOnQuit', 'theme', 'autoStartApp', 'allowLanStatic', 'groups'
     ];
     for (const key of allowed) {
       if (patch[key] !== undefined) next[key] = patch[key];
     }
+    next.groups = this._normalizeGroups(next.groups);
     next.port = Number(next.port) || 18080;
     next.host = next.host || '127.0.0.1';
     next.runtimesDir = path.resolve(String(next.runtimesDir || path.join(this.dataDir, 'runtimes')));

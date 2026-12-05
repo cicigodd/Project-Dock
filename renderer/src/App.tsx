@@ -67,6 +67,7 @@ const DockInner: React.FC = () => {
   const [mcpInfo, setMcpInfo] = useState<McpInfo | null>(null);
   const [liveTasks, setLiveTasks] = useState<Record<string, RuntimeTask>>({});
   const [liveAudit, setLiveAudit] = useState<McpAuditEntry[]>([]);
+  const [localGroups, setLocalGroups] = useState<string[]>([]);
   const [migrationProgress, setMigrationProgress] = useState<MigrationProgress | null>(null);
   const [modalProject, setModalProject] = useState<ProjectItem | null | undefined>(undefined);
 
@@ -178,6 +179,37 @@ const DockInner: React.FC = () => {
     }
   };
 
+  const groups = useMemo(() => {
+    const out = ['默认分组'];
+    const add = (g?: string) => {
+      const name = String(g || '').trim();
+      if (name && name !== '全部' && !out.includes(name)) out.push(name);
+    };
+    for (const g of settings?.groups || []) add(g);
+    for (const g of localGroups) add(g);
+    for (const p of projects) add(p.group);
+    return out;
+  }, [settings?.groups, localGroups, projects]);
+
+  const handleCreateGroup = async (rawName: string): Promise<string | null> => {
+    const name = rawName.trim();
+    if (!name || name === '全部') {
+      notify('请输入有效的分组名', true);
+      return null;
+    }
+    if (groups.includes(name)) return name;
+    const nextGroups = [...groups, name];
+    setLocalGroups(nextGroups);
+    try {
+      const res = await api.updateSettings({ groups: nextGroups });
+      setSettings(res.settings);
+    } catch {
+      // Keep local group usable even when daemon is offline
+    }
+    notify(`已创建分组「${name}」`);
+    return name;
+  };
+
   const runningSvcCount = projects.reduce((a, p) => a + (p.runningServices || 0), 0);
 
   const navOptions: MagneticOption<NavTab>[] = useMemo(
@@ -273,6 +305,8 @@ const DockInner: React.FC = () => {
             <ProjectsView
               projects={projects}
               runtimes={runtimes}
+              groups={groups}
+              onCreateGroup={handleCreateGroup}
               onRefresh={refreshAll}
               onCreateNew={() => setModalProject(null)}
               onEditProject={(p) => setModalProject(p)}
@@ -338,6 +372,8 @@ const DockInner: React.FC = () => {
         <ProjectModal
           initialProject={modalProject}
           runtimes={runtimes}
+          groups={groups}
+          onCreateGroup={handleCreateGroup}
           onClose={() => setModalProject(undefined)}
           onSaved={refreshAll}
           onInstallRuntime={(type, version) => {

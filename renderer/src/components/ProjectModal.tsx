@@ -17,6 +17,8 @@ import type { ProjectItem, RuntimeOverview, RuntimeType, ServiceConfig } from '.
 interface Props {
   initialProject?: ProjectItem | null;
   runtimes: RuntimeOverview | null;
+  groups: string[];
+  onCreateGroup: (name: string) => Promise<string | null>;
   onClose: () => void;
   onSaved: () => void;
   onInstallRuntime: (type: string, version: string) => void;
@@ -180,6 +182,8 @@ function emptyProject(runtimes: RuntimeOverview | null): ProjectItem {
 export const ProjectModal: React.FC<Props> = ({
   initialProject,
   runtimes,
+  groups,
+  onCreateGroup,
   onClose,
   onSaved,
   onInstallRuntime,
@@ -190,6 +194,23 @@ export const ProjectModal: React.FC<Props> = ({
     initialProject ? structuredClone(initialProject) : emptyProject(runtimes)
   );
   const [saving, setSaving] = useState(false);
+  const [addingGroup, setAddingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+
+  const groupSelectOptions = useMemo(() => {
+    const set = new Set<string>(['默认分组', ...groups]);
+    if (form.group?.trim()) set.add(form.group.trim());
+    return Array.from(set).map((g) => ({ value: g, label: g }));
+  }, [groups, form.group]);
+
+  const submitNewGroup = async () => {
+    const created = await onCreateGroup(newGroupName);
+    if (created) {
+      setForm((prev) => ({ ...prev, group: created }));
+      setNewGroupName('');
+      setAddingGroup(false);
+    }
+  };
 
   const installedSet = useMemo(
     () => new Set((runtimes?.installed || []).map((i) => i.key)),
@@ -377,11 +398,49 @@ export const ProjectModal: React.FC<Props> = ({
           </div>
           <div className="dock-field">
             <span className="dock-field-label">分组</span>
-            <Input
-              value={form.group}
-              onChange={(e) => setForm({ ...form, group: e.target.value })}
-              placeholder="默认分组"
-            />
+            {addingGroup ? (
+              <div className="dock-row" style={{ gap: 6 }}>
+                <Input
+                  style={{ flex: 1 }}
+                  placeholder="新分组名"
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') submitNewGroup();
+                    if (e.key === 'Escape') {
+                      setAddingGroup(false);
+                      setNewGroupName('');
+                    }
+                  }}
+                  autoFocus
+                />
+                <Button variant="primary" size="sm" onClick={submitNewGroup}>确定</Button>
+                <Button
+                  variant="soft"
+                  size="sm"
+                  onClick={() => {
+                    setAddingGroup(false);
+                    setNewGroupName('');
+                  }}
+                >
+                  取消
+                </Button>
+              </div>
+            ) : (
+              <div className="dock-row" style={{ gap: 6 }}>
+                <div style={{ flex: 1 }}>
+                  <Select
+                    value={form.group || '默认分组'}
+                    onChange={(v) => setForm({ ...form, group: v })}
+                    options={groupSelectOptions}
+                    ariaLabel="选择分组"
+                  />
+                </div>
+                <Button variant="soft" icon={<Plus size={14} />} onClick={() => setAddingGroup(true)}>
+                  新建
+                </Button>
+              </div>
+            )}
           </div>
         </div>
 
