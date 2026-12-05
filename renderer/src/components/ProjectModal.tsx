@@ -151,7 +151,7 @@ function createServiceByKind(
       ...common,
       name: keepName || '可执行服务',
       command: '.\\app.exe',
-      runtimes: pickDefaultRuntime(runtimes, 'go'),
+      runtimes: [],
       expectedPort: 8080
     };
   }
@@ -190,12 +190,19 @@ export const ProjectModal: React.FC<Props> = ({
   notify
 }) => {
   const isNew = !initialProject;
+  const initialServiceIds = useMemo(
+    () => new Set((initialProject?.services || []).map((s) => s.id)),
+    [initialProject]
+  );
   const [form, setForm] = useState<ProjectItem>(() =>
     initialProject ? structuredClone(initialProject) : emptyProject(runtimes)
   );
   const [saving, setSaving] = useState(false);
   const [addingGroup, setAddingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
+
+  const hasAddedServices = !isNew && form.services.some((s) => !initialServiceIds.has(s.id));
+  const needsDeploy = isNew || hasAddedServices;
 
   const groupSelectOptions = useMemo(() => {
     const set = new Set<string>(['默认分组', ...groups]);
@@ -313,27 +320,38 @@ export const ProjectModal: React.FC<Props> = ({
     if (!form.name.trim()) return notify('请填写项目名称', true);
     if (form.services.length === 0) return notify('至少需要一个服务', true);
 
-    if (isNew) {
-      for (const svc of form.services) {
-        if (!svc.cwd.trim()) {
-          return notify(`请选择「${svc.name || svc.id}」的服务目录`, true);
-        }
+    for (const svc of form.services) {
+      const isNewSvc = isNew || !initialServiceIds.has(svc.id);
+      if (isNewSvc && !svc.cwd.trim()) {
+        return notify(`请选择「${svc.name || svc.id}」的服务目录`, true);
+      }
+    }
+
+    let finalGroup = form.group || '默认分组';
+    if (addingGroup && newGroupName.trim()) {
+      const created = await onCreateGroup(newGroupName);
+      if (created) {
+        finalGroup = created;
+        setForm((prev) => ({ ...prev, group: created }));
+        setNewGroupName('');
+        setAddingGroup(false);
       }
     }
 
     const strictServices: ServiceConfig[] = form.services.map((s) => {
       const kind = inferServiceKind(s);
+      const isNewSvc = isNew || !initialServiceIds.has(s.id);
       const dir = s.cwd.trim();
       return {
         ...s,
         cwd: dir || '.',
-        sourceCwd: isNew ? dir : s.sourceCwd,
+        sourceCwd: isNewSvc ? dir : s.sourceCwd,
         isolation: 'strict',
         dependsOn: [],
         buildCommand: '',
         installCommand: kind === 'python' ? s.installCommand.trim() : '',
         useProjectVenv: kind === 'python',
-        runtimes: kind === 'static' ? [] : s.runtimes
+        runtimes: kind === 'static' || kind === 'go' ? [] : s.runtimes
       };
     });
 
@@ -343,13 +361,14 @@ export const ProjectModal: React.FC<Props> = ({
 
     setSaving(true);
     try {
-      if (isNew) {
-        const primaryDir = strictServices[0].cwd;
+      if (needsDeploy) {
+        const primaryDir = isNew ? strictServices[0].cwd : form.sourceDir || form.rootDir || strictServices[0].cwd;
         await api.deployProject({
           project: {
             ...form,
+            group: finalGroup,
             sourceDir: primaryDir,
-            rootDir: primaryDir,
+            rootDir: isNew ? primaryDir : form.rootDir,
             deployMode: 'managed',
             services: strictServices
           },
@@ -358,7 +377,7 @@ export const ProjectModal: React.FC<Props> = ({
         });
         notify('已部署到独立托管目录');
       } else {
-        await api.saveProject({ ...form, services: strictServices });
+        await api.saveProject({ ...form, group: finalGroup, services: strictServices });
         notify('已保存');
       }
       onSaved();
@@ -381,7 +400,7 @@ export const ProjectModal: React.FC<Props> = ({
         <div className="dock-row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="soft" onClick={onClose}>取消</Button>
           <Button variant="primary" loading={saving} onClick={handleSave}>
-            {isNew ? '部署并保存' : '保存'}
+            {needsDeploy ? '部署并保存' : '保存'}
           </Button>
         </div>
       }
@@ -487,6 +506,7 @@ export const ProjectModal: React.FC<Props> = ({
 
         {form.services.map((svc, idx) => {
           const kind = inferServiceKind(svc);
+          const isNewSvc = isNew || !initialServiceIds.has(svc.id);
           const currentRtKey = svc.runtimes[0] ? `${svc.runtimes[0].type}@${svc.runtimes[0].version}` : '';
           return (
             <TitaniumCard
@@ -528,16 +548,16 @@ export const ProjectModal: React.FC<Props> = ({
                   <Input value={svc.name} onChange={(e) => updateService(idx, { name: e.target.value })} />
                 </div>
                 <div className="dock-field">
-                  <span className="dock-field-label">{isNew ? '服务目录' : '托管子目录'}</span>
+                  <span className="dock-field-label">{isNewSvc ? '服务目录' : '托管子目录'}</span>
                   <div className="dock-row">
                     <Input
                       mono
                       style={{ flex: 1 }}
                       value={svc.cwd}
                       onChange={(e) => updateService(idx, { cwd: e.target.value })}
-                      placeholder={isNew ? '如 D:\\builds\\api' : '.'}
+                      placeholder={isNewSvc ? '如 D:\\builds\\api' : '.'}
                     />
-                    {isNew && (
+                    {isNewSvc && (
                       <Button variant="soft" icon={<FolderOpen size={14} />} onClick={() => handleBrowseServiceDir(idx)}>
                         浏览
                       </Button>
@@ -602,15 +622,17 @@ export const ProjectModal: React.FC<Props> = ({
               ) : (
                 <>
                   <div className="dock-form-grid">
-                    <div className="dock-field">
-                      <span className="dock-field-label">运行环境</span>
-                      <Select
-                        value={currentRtKey}
-                        onChange={(val) => handleRuntimeChange(idx, val)}
-                        options={getRuntimeOptionsForKind(kind, currentRtKey)}
-                        ariaLabel="选择运行环境"
-                      />
-                    </div>
+                    {kind !== 'go' && (
+                      <div className="dock-field">
+                        <span className="dock-field-label">运行环境</span>
+                        <Select
+                          value={currentRtKey}
+                          onChange={(val) => handleRuntimeChange(idx, val)}
+                          options={getRuntimeOptionsForKind(kind, currentRtKey)}
+                          ariaLabel="选择运行环境"
+                        />
+                      </div>
+                    )}
                     <div className="dock-field">
                       <span className="dock-field-label">预期端口</span>
                       <Input
@@ -636,7 +658,15 @@ export const ProjectModal: React.FC<Props> = ({
                       mono
                       value={svc.command}
                       onChange={(e) => updateService(idx, { command: e.target.value })}
-                      placeholder={kind === 'java' ? 'java -jar app.jar' : kind === 'node' ? 'node index.js' : 'python -m uvicorn main:app --port 8000'}
+                      placeholder={
+                        kind === 'java'
+                          ? 'java -jar app.jar'
+                          : kind === 'node'
+                            ? 'node index.js'
+                            : kind === 'go'
+                              ? '.\\app.exe'
+                              : 'python -m uvicorn main:app --port 8000'
+                      }
                     />
                   </div>
 

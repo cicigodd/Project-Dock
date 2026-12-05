@@ -210,6 +210,24 @@ const DockInner: React.FC = () => {
     return name;
   };
 
+  const handleDeleteGroup = async (name: string) => {
+    if (!name || name === '默认分组') return;
+    if (projects.some((p) => (p.group || '默认分组') === name)) {
+      notify('该分组下还有项目，无法删除', true);
+      return;
+    }
+    const nextGroups = groups.filter((g) => g !== name);
+    setLocalGroups(nextGroups);
+    setSettings((prev) => (prev ? { ...prev, groups: nextGroups } : prev));
+    try {
+      const res = await api.updateSettings({ groups: nextGroups });
+      setSettings(res.settings);
+    } catch {
+      // Keep local deletion usable even when daemon is offline
+    }
+    notify(`已删除分组「${name}」`);
+  };
+
   const runningSvcCount = projects.reduce((a, p) => a + (p.runningServices || 0), 0);
 
   const navOptions: MagneticOption<NavTab>[] = useMemo(
@@ -307,6 +325,7 @@ const DockInner: React.FC = () => {
               runtimes={runtimes}
               groups={groups}
               onCreateGroup={handleCreateGroup}
+              onDeleteGroup={handleDeleteGroup}
               onRefresh={refreshAll}
               onCreateNew={() => setModalProject(null)}
               onEditProject={(p) => setModalProject(p)}

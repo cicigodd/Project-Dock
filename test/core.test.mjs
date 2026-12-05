@@ -628,3 +628,106 @@ test('Store persists and normalizes custom project groups', async () => {
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test('Multi-directory deploy preserves Java flags/config, keeps Node node_modules, and supports adding services', async () => {
+  const dataDir = await makeTempDir('multi-deploy-data');
+  const javaDir = await makeTempDir('multi-java');
+  const nodeDir = await makeTempDir('multi-node');
+  const webDir = await makeTempDir('multi-web');
+
+  const daemon = new DockDaemon({ dataDir, port: 0, host: '127.0.0.1' });
+  try {
+    await daemon.start();
+    const { deployProjectToDock } = await import('../core/deployer.mjs');
+
+    // Prepare Java target/ with runnable jar + external application.yml + config/
+    await fs.mkdir(path.join(javaDir, 'target', 'config'), { recursive: true });
+    await fs.writeFile(path.join(javaDir, 'target', 'demo-1.2.3.jar'), 'fake-jar');
+    await fs.writeFile(path.join(javaDir, 'target', 'application.yml'), 'server:\n  port: 9090\n');
+    await fs.writeFile(path.join(javaDir, 'target', 'config', 'extra.properties'), 'env=prod\n');
+
+    // Prepare Node bundle with pre-packaged node_modules (no installCommand)
+    await fs.mkdir(path.join(nodeDir, 'node_modules', 'tiny-dep'), { recursive: true });
+    await fs.writeFile(path.join(nodeDir, 'index.js'), 'console.log("ok");\n');
+    await fs.writeFile(path.join(nodeDir, 'node_modules', 'tiny-dep', 'index.js'), 'module.exports = 1;\n');
+
+    // 1. Deploy 2 services from completely separate absolute dirs with installDepsAfterDeploy: true
+    const deployed = await deployProjectToDock({
+      store: daemon.store,
+      runtimeManager: daemon.runtimeManager,
+      processManager: daemon.processManager,
+      installDepsAfterDeploy: true,
+      projectInput: {
+        id: 'multi-prod',
+        name: 'Multi Prod',
+        sourceDir: javaDir,
+        rootDir: javaDir,
+        deployMode: 'managed',
+        services: [
+          {
+            id: 'java-svc',
+            name: 'Java API',
+            cwd: javaDir,
+            sourceCwd: javaDir,
+            mode: 'process',
+            command: 'java -Xmx256m -jar app.jar --spring.profiles.active=prod',
+            runtimes: [{ type: 'java', version: '21' }]
+          },
+          {
+            id: 'node-svc',
+            name: 'Node Worker',
+            cwd: nodeDir,
+            sourceCwd: nodeDir,
+            mode: 'process',
+            command: 'node index.js',
+            installCommand: '',
+            runtimes: [{ type: 'node', version: '22.14.0' }]
+          }
+        ]
+      }
+    });
+
+    const javaSvc = deployed.services.find((s) => s.id === 'java-svc');
+    assert.equal(javaSvc.command, 'java -Xmx256m -jar "demo-1.2.3.jar" --spring.profiles.active=prod');
+    const deployedJavaDir = path.join(deployed.rootDir, 'java-svc');
+    assert.equal(await fs.readFile(path.join(deployedJavaDir, 'application.yml'), 'utf8'), 'server:\n  port: 9090\n');
+    assert.equal(await fs.readFile(path.join(deployedJavaDir, 'config', 'extra.properties'), 'utf8'), 'env=prod\n');
+
+    // Node's pre-bundled node_modules MUST survive even when installDepsAfterDeploy is true
+    const deployedNodeDep = path.join(deployed.rootDir, 'node-svc', 'node_modules', 'tiny-dep', 'index.js');
+    assert.equal(await fs.readFile(deployedNodeDep, 'utf8'), 'module.exports = 1;\n');
+
+    // 2. Delete original Java source dir, then edit project to add a 3rd static service -> existing Java service survives!
+    await fs.rm(javaDir, { recursive: true, force: true });
+    await fs.writeFile(path.join(webDir, 'index.html'), '<h1>Added Static</h1>');
+    const updated = await deployProjectToDock({
+      store: daemon.store,
+      runtimeManager: daemon.runtimeManager,
+      processManager: daemon.processManager,
+      projectInput: {
+        ...deployed,
+        services: [
+          ...deployed.services,
+          {
+            id: 'web-svc',
+            name: '前端站点',
+            role: 'static',
+            mode: 'static',
+            cwd: webDir,
+            sourceCwd: webDir,
+            staticDir: '.'
+          }
+        ]
+      }
+    });
+    assert.equal(updated.services.length, 3);
+    assert.equal(await fs.readFile(path.join(updated.rootDir, 'java-svc', 'demo-1.2.3.jar'), 'utf8'), 'fake-jar');
+    assert.equal(await fs.readFile(path.join(updated.rootDir, 'web-svc', 'index.html'), 'utf8'), '<h1>Added Static</h1>');
+  } finally {
+    await daemon.stop({ stopManagedProjects: true });
+    await fs.rm(dataDir, { recursive: true, force: true });
+    await fs.rm(javaDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(nodeDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(webDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

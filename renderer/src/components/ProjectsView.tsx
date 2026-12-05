@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Play, Square, RotateCw, Plus, Search, Terminal, FolderOpen,
   FileText, Edit3, Trash2, ExternalLink, ChevronDown, ChevronRight,
-  Package, Hammer, UploadCloud
+  Package, UploadCloud
 } from 'lucide-react';
 import {
   Badge,
@@ -26,6 +26,7 @@ interface Props {
   runtimes: RuntimeOverview | null;
   groups: string[];
   onCreateGroup: (name: string) => Promise<string | null>;
+  onDeleteGroup: (name: string) => Promise<void>;
   onRefresh: () => void;
   onCreateNew: () => void;
   onEditProject: (p: ProjectItem) => void;
@@ -55,6 +56,7 @@ export const ProjectsView: React.FC<Props> = ({
   runtimes,
   groups,
   onCreateGroup,
+  onDeleteGroup,
   onRefresh,
   onCreateNew,
   onEditProject,
@@ -185,9 +187,28 @@ export const ProjectsView: React.FC<Props> = ({
               </Button>
             </div>
           ) : (
-            <Button variant="soft" size="sm" icon={<Plus size={13} />} onClick={() => setAddingGroup(true)}>
-              新建分组
-            </Button>
+            <>
+              <Button variant="soft" size="sm" icon={<Plus size={13} />} onClick={() => setAddingGroup(true)}>
+                新建分组
+              </Button>
+              {activeGroup !== '全部' &&
+                activeGroup !== '默认分组' &&
+                !projects.some((p) => (p.group || '默认分组') === activeGroup) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    style={{ color: 'var(--vela-danger)' }}
+                    icon={<Trash2 size={13} />}
+                    onClick={async () => {
+                      const target = activeGroup;
+                      setGroup('全部');
+                      await onDeleteGroup(target);
+                    }}
+                  >
+                    删除分组
+                  </Button>
+                )}
+            </>
           )}
         </div>
         <Input
@@ -204,7 +225,7 @@ export const ProjectsView: React.FC<Props> = ({
         <TitaniumCard style={{ padding: '28px 20px' }}>
           <Empty
             title="暂无项目"
-            description="选择本地目录即可自动识别并托管。"
+            description="点击导入项目，按服务分别托管运行。"
             action={
               <Button variant="primary" icon={<Plus size={15} />} onClick={onCreateNew}>
                 导入项目
@@ -238,9 +259,7 @@ export const ProjectsView: React.FC<Props> = ({
                           {proj.name}
                         </span>
                         {statusBadge(proj.status)}
-                        <Badge tone={proj.deployMode === 'managed' ? 'success' : 'neutral'}>
-                          {proj.deployMode === 'managed' ? '独立托管' : '直连目录'}
-                        </Badge>
+                        {proj.deployMode !== 'managed' && <Badge tone="neutral">直连目录</Badge>}
                         <Badge tone="neutral">{proj.group}</Badge>
                         {isMulti && <Badge tone="ink">{proj.services.length} 服务</Badge>}
                       </div>
@@ -326,13 +345,21 @@ export const ProjectsView: React.FC<Props> = ({
                           size="sm"
                           loading={busyKey === `redep:${proj.id}`}
                           icon={<UploadCloud size={13} />}
-                          onClick={() =>
+                          onClick={() => {
+                            const needPyInstall = proj.services.some(
+                              (s) => s.runtimes.some((r) => r.type === 'python') && Boolean(s.installCommand?.trim())
+                            );
                             runAction(
                               `redep:${proj.id}`,
-                              () => api.redeployProject(proj.id, { buildFromSource: false, restartAfter: anyRunning }),
+                              () =>
+                                api.redeployProject(proj.id, {
+                                  buildFromSource: false,
+                                  installDepsAfterDeploy: needPyInstall,
+                                  restartAfter: anyRunning
+                                }),
                               '已更新部署'
-                            )
-                          }
+                            );
+                          }}
                         >
                           更新部署
                         </Button>
@@ -437,24 +464,6 @@ export const ProjectsView: React.FC<Props> = ({
                                 }}
                               >
                                 装依赖
-                              </Button>
-                            )}
-                            {svc.buildCommand && (
-                              <Button
-                                variant="soft"
-                                size="sm"
-                                loading={busyKey === `bld:${proj.id}:${svc.id}`}
-                                icon={<Hammer size={12} />}
-                                onClick={() => {
-                                  onOpenLogs(proj.id, svc.id);
-                                  runAction(
-                                    `bld:${proj.id}:${svc.id}`,
-                                    () => api.prepareProject(proj.id, svc.id, 'build'),
-                                    `${svc.name} 构建完成`
-                                  );
-                                }}
-                              >
-                                Build
                               </Button>
                             )}
                             {svc.mode === 'process' && (

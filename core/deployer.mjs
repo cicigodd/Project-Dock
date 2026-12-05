@@ -89,6 +89,34 @@ function findBuiltStaticDir(svcSourceDir, svc) {
   return null;
 }
 
+function rewriteJarCommand(command, jarName) {
+  const raw = String(command || '').trim();
+  if (raw && /\s-jar\s+/i.test(raw)) {
+    return raw.replace(/(-jar\s+)(?:"[^"]+"|'[^']+'|\S+)/i, `$1"${jarName}"`);
+  }
+  return `java -jar "${jarName}"`;
+}
+
+async function copyJavaExternalConfigs(dirs, svcDeployDir) {
+  const seen = new Set();
+  for (const dir of dirs) {
+    if (!dir) continue;
+    const resolved = path.resolve(dir);
+    if (seen.has(resolved) || !fsSync.existsSync(resolved)) continue;
+    seen.add(resolved);
+    const entries = await fs.readdir(resolved, { withFileTypes: true }).catch(() => []);
+    for (const ent of entries) {
+      const src = path.join(resolved, ent.name);
+      const dst = path.join(svcDeployDir, ent.name);
+      if (ent.isDirectory() && ent.name.toLowerCase() === 'config') {
+        await copyDirClean(src, dst, { skipNodeModules: true });
+      } else if (ent.isFile() && /^application([.-].+)?\.(ya?ml|properties)$/i.test(ent.name)) {
+        await fs.copyFile(src, dst);
+      }
+    }
+  }
+}
+
 /**
  * Deploys packaged artifacts (or builds from source then copies artifacts) into
  * Project Dock's own isolated `apps/<project-id>/` directory so subsequent source
@@ -104,13 +132,18 @@ export async function deployProjectToDock({
   onLog
 }) {
   const normalized = normalizeProject(projectInput);
-  const sourceBase = path.resolve(normalized.sourceDir || normalized.rootDir);
-  if (!fsSync.existsSync(sourceBase) || !fsSync.statSync(sourceBase).isDirectory()) {
-    throw new Error(`源项目/产物目录不存在: ${sourceBase}`);
-  }
-
   const appsDir = store.getSettings().appsDir;
   const deployRoot = path.resolve(appsDir, normalized.id);
+  const rawSourceBase = path.resolve(normalized.sourceDir || normalized.rootDir);
+  const sourceBase =
+    fsSync.existsSync(rawSourceBase) && fsSync.statSync(rawSourceBase).isDirectory()
+      ? rawSourceBase
+      : fsSync.existsSync(deployRoot) && fsSync.statSync(deployRoot).isDirectory()
+        ? deployRoot
+        : null;
+  if (!sourceBase) {
+    throw new Error(`源项目/产物目录不存在: ${rawSourceBase}`);
+  }
   const stagingRoot = await fs.mkdtemp(path.join(store.downloadsDir, `deploy-${normalized.id}-`));
 
   // Stop running instance first if updating an existing project
@@ -123,7 +156,11 @@ export async function deployProjectToDock({
   try {
     for (const svc of normalized.services) {
       const srcSub = svc.sourceCwd || svc.cwd || '.';
-      const svcSourceDir = path.isAbsolute(srcSub) ? path.resolve(srcSub) : path.resolve(sourceBase, srcSub);
+      let svcSourceDir = path.isAbsolute(srcSub) ? path.resolve(srcSub) : path.resolve(sourceBase, srcSub);
+      if (!fsSync.existsSync(svcSourceDir) && fsSync.existsSync(deployRoot)) {
+        const existingDeployed = path.resolve(deployRoot, svc.cwd || '.');
+        if (fsSync.existsSync(existingDeployed)) svcSourceDir = existingDeployed;
+      }
       if (!fsSync.existsSync(svcSourceDir)) {
         throw new Error(`服务「${svc.name}」的源目录不存在: ${svcSourceDir}`);
       }
@@ -172,15 +209,16 @@ export async function deployProjectToDock({
         continue;
       }
 
-      // 2. Java JAR artifact deployment -> copy runnable .jar into managed app folder!
+      // 2. Java JAR artifact deployment -> copy runnable .jar + sibling external configs & preserve JVM/Spring args!
       const isJava = svc.runtimes.some((r) => r.type === 'java') || svc.command.includes('java -jar') || svc.command.includes('spring-boot');
       const foundJar = isJava ? findRunnableJar(svcSourceDir) : null;
       if (foundJar) {
         const jarName = path.basename(foundJar);
         onLog?.(`[Deploy] 复制 Java 打包产物 ${jarName} -> ${svcDeployDir}\n`);
         await fs.copyFile(foundJar, path.join(svcDeployDir, jarName));
+        await copyJavaExternalConfigs([path.dirname(foundJar), svcSourceDir], svcDeployDir);
         nextSvc.mode = 'process';
-        nextSvc.command = `java -jar "${jarName}"`;
+        nextSvc.command = rewriteJarCommand(svc.command, jarName);
         // Strip maven from runtime bindings since deployed JAR only needs Java
         nextSvc.runtimes = svc.runtimes.filter((r) => r.type !== 'maven');
         deployedServices.push(nextSvc);
