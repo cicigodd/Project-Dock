@@ -11,6 +11,7 @@ import { ProcessManager } from './process-manager.mjs';
 import { detectProjectDirectory } from './project-detector.mjs';
 import { deployProjectToDock, removeManagedAppFiles } from './deployer.mjs';
 import { createDockMcpServer } from './mcp-server.mjs';
+import { friendlyError } from './errors.mjs';
 import {
   applyMigrationBundle,
   exportFullArchive,
@@ -29,7 +30,7 @@ function readJsonBody(req) {
     req.on('data', (chunk) => {
       raw += chunk.toString('utf8');
       if (raw.length > 5 * 1024 * 1024) {
-        reject(new Error('Request body too large'));
+        reject(new Error('请求内容过大'));
         req.destroy();
       }
     });
@@ -38,7 +39,7 @@ function readJsonBody(req) {
       try {
         resolve(JSON.parse(raw));
       } catch {
-        reject(new Error('Invalid JSON body'));
+        reject(new Error('请求数据格式错误'));
       }
     });
     req.on('error', reject);
@@ -170,7 +171,7 @@ export class DockDaemon {
 
   async _handleMcpRequest(req, res) {
     if (!this._checkMcpAuth(req)) {
-      sendJson(res, 401, { error: 'Unauthorized: invalid or missing Bearer token' });
+      sendJson(res, 401, { error: '未授权：Bearer Token 缺失或无效' });
       return;
     }
 
@@ -187,7 +188,7 @@ export class DockDaemon {
     // Stateless Streamable HTTP transport per request -> supports unlimited concurrent AI agents cleanly
     if (req.method !== 'POST') {
       res.writeHead(405, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed (stateless MCP endpoint expects POST)' }, id: null }));
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: '仅支持 POST 请求' }, id: null }));
       return;
     }
 
@@ -205,7 +206,7 @@ export class DockDaemon {
       if (!res.headersSent) {
         sendJson(res, 500, {
           jsonrpc: '2.0',
-          error: { code: -32603, message: err?.message || 'Internal MCP error' },
+          error: { code: -32603, message: friendlyError(err, 'MCP 服务内部错误') },
           id: null
         });
       }
@@ -508,9 +509,9 @@ export class DockDaemon {
         return sendJson(res, 200, this.getMcpConnectionInfo());
       }
 
-      sendJson(res, 404, { error: `Unknown API route: ${method} ${p}` });
+      sendJson(res, 404, { error: '接口不存在' });
     } catch (err) {
-      sendJson(res, 400, { error: err?.message || String(err) });
+      sendJson(res, 400, { error: friendlyError(err) });
     }
   }
 

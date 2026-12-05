@@ -25,7 +25,7 @@ import {
   useToast
 } from '@cicig/vela-ui';
 import { BrandLogo } from './components/BrandLogo';
-import { api, getApiBaseUrl, initApiClient } from './api';
+import { api, errMsg, getApiBaseUrl, initApiClient } from './api';
 import type {
   DockSettings,
   LogEntry,
@@ -175,7 +175,7 @@ const DockInner: React.FC = () => {
       notify('设置已保存');
       refreshAll();
     } catch (err: any) {
-      notify(err.message || '保存设置失败', true);
+      notify(errMsg(err, '保存设置失败'), true);
     }
   };
 
@@ -380,7 +380,7 @@ const DockInner: React.FC = () => {
             await api.clearLogs(logProjectId, logServiceId);
             setDrawerLogs([]);
           } catch (err: any) {
-            notify(err.message || '清空日志失败', true);
+            notify(errMsg(err, '清空日志失败'), true);
           }
         }}
         onClose={() => setLogProjectId(null)}
@@ -396,7 +396,7 @@ const DockInner: React.FC = () => {
           onClose={() => setModalProject(undefined)}
           onSaved={refreshAll}
           onInstallRuntime={(type, version) => {
-            api.installRuntime(type, version, false).catch((e) => notify(e.message, true));
+            api.installRuntime(type, version, false).catch((e) => notify(errMsg(e, '下载失败'), true));
           }}
           notify={notify}
         />

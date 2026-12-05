@@ -8,6 +8,7 @@ import { DockDaemon } from '../core/daemon.mjs';
 import { Store, maskEnv } from '../core/store.mjs';
 import { buildServiceEnv } from '../core/env-builder.mjs';
 import { detectProjectDirectory } from '../core/project-detector.mjs';
+import { friendlyError } from '../core/errors.mjs';
 
 async function makeTempDir(prefix) {
   return await fs.mkdtemp(path.join(os.tmpdir(), `project-dock-${prefix}-`));
@@ -38,6 +39,17 @@ async function postMcp(url, body, headers = {}) {
   }
   return { status: res.status, json, text };
 }
+
+test('friendlyError keeps Chinese business messages and translates raw system errors', () => {
+  assert.equal(friendlyError(new Error('项目不存在')), '项目不存在');
+  const enoent = Object.assign(new Error("ENOENT: no such file or directory, open 'D:\\x'"), { code: 'ENOENT', path: 'D:\\x' });
+  assert.equal(friendlyError(enoent), '文件或目录不存在：D:\\x');
+  assert.equal(friendlyError(new TypeError('fetch failed')), '网络连接失败，请检查网络或镜像源');
+  const wrapped = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ETIMEDOUT' } });
+  assert.equal(friendlyError(wrapped), '网络连接超时，请检查网络或镜像源');
+  assert.equal(friendlyError(new Error('Cannot read properties of undefined')), '操作失败，请重试');
+  assert.equal(friendlyError(null, '部署失败'), '部署失败');
+});
 
 test('maskEnv redacts sensitive keys only', () => {
   const masked = maskEnv({

@@ -11,7 +11,7 @@ import {
   Switch,
   TitaniumCard
 } from '@cicig/vela-ui';
-import { api, pickFolder } from '../api';
+import { api, errMsg, pickFolder } from '../api';
 import type { ProjectItem, RuntimeOverview, RuntimeType, ServiceConfig } from '../types';
 
 interface Props {
@@ -393,7 +393,7 @@ export const ProjectModal: React.FC<Props> = ({
       onSaved();
       onClose();
     } catch (err: any) {
-      notify(err.message || '部署失败', true);
+      notify(errMsg(err, '部署失败'), true);
     } finally {
       setSaving(false);
     }

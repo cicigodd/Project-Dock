@@ -19,7 +19,7 @@ import {
   Table,
   TitaniumCard
 } from '@cicig/vela-ui';
-import { api, openUrl, pickFolder, pickMigrationFile, saveArchiveFile } from '../api';
+import { api, errMsg, openUrl, pickFolder, pickMigrationFile, saveArchiveFile } from '../api';
 import type { DockSettings, McpAuditEntry, McpInfo, MigrationProgress, PortInspectItem, ProjectItem } from '../types';
 
 export const PortsView: React.FC<{ notify: (m: string, err?: boolean) => void }> = ({ notify }) => {
@@ -34,7 +34,7 @@ export const PortsView: React.FC<{ notify: (m: string, err?: boolean) => void }>
       const res = await api.inspectPorts(num);
       setItems(res.items || []);
     } catch (err: any) {
-      notify(err.message || '端口扫描失败', true);
+      notify(errMsg(err, '端口扫描失败'), true);
     } finally {
       setLoading(false);
     }
@@ -343,7 +343,7 @@ export const SettingsView: React.FC<{
         notify('轻量迁移配置 JSON 已导出');
       }
     } catch (err: any) {
-      notify(err.message || '导出失败', true);
+      notify(errMsg(err, '导出失败'), true);
     } finally {
       setExporting(false);
     }
@@ -384,7 +384,7 @@ export const SettingsView: React.FC<{
       setPathFrom(res.preview.sourceUserHome || '');
       setPathTo('');
     } catch (err: any) {
-      notify(err.message || '读取迁移包失败', true);
+      notify(errMsg(err, '读取迁移包失败'), true);
     }
   };
 
@@ -403,7 +403,7 @@ export const SettingsView: React.FC<{
       setPathFrom(res.preview.sourceUserHome || '');
       setPathTo('');
     } catch (err: any) {
-      notify(err.message || '解析迁移文件失败', true);
+      notify(errMsg(err, '解析迁移文件失败'), true);
     }
   };
 
@@ -444,7 +444,7 @@ export const SettingsView: React.FC<{
       closeImportModal();
       await onRefreshAll();
     } catch (err: any) {
-      notify(err.message || '导入失败', true);
+      notify(errMsg(err, '导入失败'), true);
     } finally {
       setImporting(false);
     }

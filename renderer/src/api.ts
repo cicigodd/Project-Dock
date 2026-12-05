@@ -25,17 +25,42 @@ export function getApiBaseUrl() {
   return baseUrl;
 }
 
+const STATUS_TEXT: Record<number, string> = {
+  400: '请求参数有误',
+  401: '未授权，请检查令牌',
+  403: '没有权限',
+  404: '请求的资源不存在',
+  413: '请求内容过大',
+  500: '服务内部错误，请稍后重试',
+  502: '服务暂时不可用',
+  503: '服务暂时不可用'
+};
+
+/** Error whose message is safe to show to users (backend text or our own friendly text). */
+export class ApiError extends Error {}
+
+/** Prefer backend/friendly message; fall back for raw JS/runtime errors. */
+export function errMsg(err: unknown, fallback: string): string {
+  return err instanceof ApiError && err.message ? err.message : fallback;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${baseUrl}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers || {})
-    }
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers || {})
+      }
+    });
+  } catch {
+    throw new ApiError('无法连接本地服务，请确认 Project Dock 已启动');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `请求失败 (${res.status})`);
+    const backendMsg = typeof data.error === 'string' ? data.error : data.error?.message || data.message;
+    throw new ApiError(backendMsg || STATUS_TEXT[res.status] || `请求失败（${res.status}）`);
   }
   return data as T;
 }

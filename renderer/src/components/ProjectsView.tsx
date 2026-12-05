@@ -18,7 +18,7 @@ import {
   TitaniumCard,
   Tooltip
 } from '@cicig/vela-ui';
-import { api, openFolder, openUrl } from '../api';
+import { api, errMsg, openFolder, openUrl } from '../api';
 import type { ProjectItem, RuntimeOverview } from '../types';
 
 interface Props {
@@ -110,7 +110,7 @@ export const ProjectsView: React.FC<Props> = ({
       if (okMsg) notify(okMsg);
       onRefresh();
     } catch (err: any) {
-      notify(err.message || '操作失败', true);
+      notify(errMsg(err, '操作失败'), true);
     } finally {
       setBusyKey(null);
     }

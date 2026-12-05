@@ -11,7 +11,7 @@ import {
   Select,
   TitaniumCard
 } from '@cicig/vela-ui';
-import { api } from '../api';
+import { api, errMsg } from '../api';
 import type { DockSettings, RuntimeOverview, RuntimeTask, RuntimeType } from '../types';
 
 interface Props {
@@ -48,7 +48,7 @@ export const RuntimesView: React.FC<Props> = ({
       notify(`开始下载 ${type}@${version}`);
       onRefresh();
     } catch (err: any) {
-      notify(err.message || '下载失败', true);
+      notify(errMsg(err, '下载失败'), true);
     }
   };
 
@@ -58,7 +58,7 @@ export const RuntimesView: React.FC<Props> = ({
       notify(`已取消下载 ${type}@${version}`);
       onRefresh();
     } catch (err: any) {
-      notify(err.message || '取消下载失败', true);
+      notify(errMsg(err, '取消下载失败'), true);
     }
   };
 
@@ -68,7 +68,7 @@ export const RuntimesView: React.FC<Props> = ({
       notify(`已卸载 ${type}@${version}`);
       onRefresh();
     } catch (err: any) {
-      notify(err.message || '卸载失败', true);
+      notify(errMsg(err, '卸载失败'), true);
     }
   };
 

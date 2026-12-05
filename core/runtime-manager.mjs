@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getRuntimeSpec, listCatalog, RUNTIME_TYPES } from './runtime-catalog.mjs';
+import { friendlyError } from './errors.mjs';
 
 const META_FILENAME = '.dock-runtime.json';
 
@@ -244,7 +245,7 @@ export class RuntimeManager extends EventEmitter {
       .catch((err) => {
         if (task.status !== 'cancelled') {
           task.status = 'failed';
-          task.error = err.message || String(err);
+          task.error = friendlyError(err, '安装失败，请重试');
           task.message = `安装失败: ${task.error}`;
           this._emitTask(task);
         }
@@ -371,7 +372,7 @@ export class RuntimeManager extends EventEmitter {
       headers: { 'User-Agent': 'Project-Dock/1.0' }
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} from ${url}`);
+      throw new Error(`下载失败：服务器返回 ${res.status}（${new URL(url).host}）`);
     }
     const total = Number(res.headers.get('content-length') || 0);
     task.totalBytes = total;
@@ -381,7 +382,7 @@ export class RuntimeManager extends EventEmitter {
     let bytesSinceTick = 0;
 
     const webStream = res.body;
-    if (!webStream) throw new Error('Empty response body');
+    if (!webStream) throw new Error('下载失败：服务器未返回内容');
 
     const nodeReadable = Readable.fromWeb(webStream);
     nodeReadable.on('data', (chunk) => {

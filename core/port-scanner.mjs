@@ -14,13 +14,13 @@ function runPowerShellJson(script) {
     child.on('error', reject);
     child.on('close', (code) => {
       if (code !== 0 && !stdout.trim()) {
-        reject(new Error(`Port scan failed (exit ${code}): ${stderr.slice(0, 300)}`));
+        reject(new Error(`端口扫描失败（退出码 ${code}）`));
         return;
       }
       try {
         resolve(stdout.trim() ? JSON.parse(stdout) : { procs: [], conns: [] });
       } catch (err) {
-        reject(new Error(`Failed to parse port snapshot: ${err.message}`));
+        reject(new Error('端口扫描结果解析失败'));
       }
     });
   });
