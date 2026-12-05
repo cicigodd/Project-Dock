@@ -148,7 +148,7 @@ export const ProjectsView: React.FC<Props> = ({
         </div>
       </TitaniumCard>
 
-      <div className="dock-between">
+      <div className="dock-toolbar">
         <div className="dock-row" style={{ gap: 8 }}>
           <MagneticPills
             options={groupOptions}
@@ -242,91 +242,113 @@ export const ProjectsView: React.FC<Props> = ({
             const anyRunning = (proj.runningServices || 0) > 0 || proj.status === 'starting';
 
             return (
-              <TitaniumCard key={proj.id} staggerIndex={pIdx} style={{ padding: '16px 20px' }}>
-                <div className="dock-between">
-                  <div className="dock-row" style={{ flex: 1, minWidth: 260 }}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      style={{ padding: '4px 6px' }}
-                      onClick={() => toggleExpand(proj.id, isMulti)}
-                      aria-label="展开或收起服务列表"
-                    >
-                      {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                    </Button>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="dock-row" style={{ gap: 7 }}>
-                        <span style={{ fontWeight: 800, fontSize: 15.5, color: 'var(--vela-text)' }}>
-                          {proj.name}
-                        </span>
-                        {statusBadge(proj.status)}
-                        {proj.deployMode !== 'managed' && <Badge tone="neutral">直连目录</Badge>}
-                        <Badge tone="neutral">{proj.group}</Badge>
-                        {isMulti && <Badge tone="ink">{proj.services.length} 服务</Badge>}
-                      </div>
-                      <div
-                        className="dock-mono"
-                        style={{
-                          fontSize: 11.5,
-                          color: 'var(--vela-text-muted)',
-                          marginTop: 3,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis'
-                        }}
+              <TitaniumCard key={proj.id} staggerIndex={pIdx} className="dock-proj-card">
+                <div className="dock-proj-head">
+                  <div className="dock-proj-row1">
+                    <div className="dock-proj-title-left">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="dock-proj-expand"
+                        onClick={() => toggleExpand(proj.id, isMulti)}
+                        aria-label="展开或收起服务列表"
                       >
-                        {proj.rootDir}
+                        {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                      </Button>
+                      <span className="dock-proj-name" title={proj.name}>
+                        {proj.name}
+                      </span>
+                      {statusBadge(proj.status)}
+                    </div>
+
+                    <div className="dock-proj-actions">
+                      {!anyRunning ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          loading={busyKey === `start:${proj.id}`}
+                          icon={<Play size={13} />}
+                          onClick={() => runAction(`start:${proj.id}`, () => api.startProject(proj.id), `已启动 ${proj.name}`)}
+                        >
+                          {isMulti ? '一键全启' : '启动'}
+                        </Button>
+                      ) : (
+                        <>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            loading={busyKey === `stop:${proj.id}`}
+                            icon={<Square size={13} />}
+                            onClick={() => runAction(`stop:${proj.id}`, () => api.stopProject(proj.id), `已停止 ${proj.name}`)}
+                          >
+                            {isMulti ? '全部停止' : '停止'}
+                          </Button>
+                          <Button
+                            variant="soft"
+                            size="sm"
+                            loading={busyKey === `restart:${proj.id}`}
+                            icon={<RotateCw size={13} />}
+                            onClick={() => runAction(`restart:${proj.id}`, () => api.restartProject(proj.id), `已重启 ${proj.name}`)}
+                          >
+                            重启
+                          </Button>
+                        </>
+                      )}
+
+                      <span className="dock-vsep" />
+
+                      <div className="dock-icon-group">
+                        <Tooltip title="打开目录">
+                          <Button variant="ghost" size="sm" className="dock-icon-btn" onClick={() => openFolder(proj.rootDir)}>
+                            <FolderOpen size={14} />
+                          </Button>
+                        </Tooltip>
+                        <Tooltip title="编辑配置">
+                          <Button variant="ghost" size="sm" className="dock-icon-btn" onClick={() => onEditProject(proj)}>
+                            <Edit3 size={14} />
+                          </Button>
+                        </Tooltip>
+                        <Popconfirm
+                          title={`移除「${proj.name}」？`}
+                          description="仅移除配置，不删本地源码。"
+                          confirmText="移除"
+                          cancelText="取消"
+                          onConfirm={() => runAction(`del:${proj.id}`, () => api.deleteProject(proj.id), '已移除')}
+                        >
+                          <Button variant="ghost" size="sm" className="dock-icon-btn" style={{ color: 'var(--vela-danger)' }}>
+                            <Trash2 size={14} />
+                          </Button>
+                        </Popconfirm>
                       </div>
                     </div>
                   </div>
 
-                  <div className="dock-row">
-                    {(proj.ports || []).map((pt) => (
-                      <Tooltip key={`${pt.serviceId}-${pt.port}`} title={`打开 ${pt.url} (${pt.processName}, PID ${pt.pid})`}>
-                        <button type="button" className="dock-port-pill" onClick={() => openUrl(pt.url)}>
-                          {pt.role ? `${ROLE_LABELS[pt.role] || ''} ` : ''}:{pt.port}
-                          <ExternalLink size={11} />
-                        </button>
-                      </Tooltip>
-                    ))}
-                  </div>
+                  <div className="dock-proj-row2">
+                    <div className="dock-proj-meta-bar">
+                      <span className="dock-proj-meta">
+                        {proj.group || '默认分组'}
+                        {isMulti ? ` · ${proj.services.length} 服务` : ''}
+                        {proj.deployMode !== 'managed' ? ' · 直连' : ''}
+                      </span>
+                      <span className="dock-vsep" />
+                      <span className="dock-proj-path" title={proj.rootDir}>
+                        {proj.rootDir}
+                      </span>
+                      {!isExpanded &&
+                        (proj.ports || []).map((pt) => (
+                          <Tooltip key={`${pt.serviceId}-${pt.port}`} title={`打开 ${pt.url} (${pt.processName}, PID ${pt.pid})`}>
+                            <button type="button" className="dock-port-pill" onClick={() => openUrl(pt.url)}>
+                              {pt.role ? `${ROLE_LABELS[pt.role] || ''} ` : ''}:{pt.port}
+                              <ExternalLink size={11} />
+                            </button>
+                          </Tooltip>
+                        ))}
+                    </div>
 
-                  <div className="dock-row">
-                    {!anyRunning ? (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        loading={busyKey === `start:${proj.id}`}
-                        icon={<Play size={13} />}
-                        onClick={() => runAction(`start:${proj.id}`, () => api.startProject(proj.id), `已启动 ${proj.name}`)}
-                      >
-                        {isMulti ? '一键全启' : '启动'}
-                      </Button>
-                    ) : (
-                      <>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          loading={busyKey === `stop:${proj.id}`}
-                          icon={<Square size={13} />}
-                          onClick={() => runAction(`stop:${proj.id}`, () => api.stopProject(proj.id), `已停止 ${proj.name}`)}
-                        >
-                          {isMulti ? '全部停止' : '停止'}
-                        </Button>
-                        <Button
-                          variant="soft"
-                          size="sm"
-                          loading={busyKey === `restart:${proj.id}`}
-                          icon={<RotateCw size={13} />}
-                          onClick={() => runAction(`restart:${proj.id}`, () => api.restartProject(proj.id), `已重启 ${proj.name}`)}
-                        >
-                          重启
-                        </Button>
-                      </>
-                    )}
-
-                    <Tooltip title="开机自启">
+                    <div className="dock-proj-actions">
                       <Switch
                         size="sm"
+                        label="自启"
                         ariaLabel="开机自启"
                         checked={proj.autoStart}
                         onChange={(checked) =>
@@ -337,97 +359,89 @@ export const ProjectsView: React.FC<Props> = ({
                           )
                         }
                       />
-                    </Tooltip>
-
-                    {proj.deployMode === 'managed' && proj.sourceDir && (
-                      <Tooltip title={`同步最新产物：${proj.sourceDir}`}>
-                        <Button
-                          variant="soft"
-                          size="sm"
-                          loading={busyKey === `redep:${proj.id}`}
-                          icon={<UploadCloud size={13} />}
-                          onClick={() => {
-                            const needPyInstall = proj.services.some(
-                              (s) => s.runtimes.some((r) => r.type === 'python') && Boolean(s.installCommand?.trim())
-                            );
-                            runAction(
-                              `redep:${proj.id}`,
-                              () =>
-                                api.redeployProject(proj.id, {
-                                  buildFromSource: false,
-                                  installDepsAfterDeploy: needPyInstall,
-                                  restartAfter: anyRunning
-                                }),
-                              '已更新部署'
-                            );
-                          }}
-                        >
-                          更新部署
-                        </Button>
-                      </Tooltip>
-                    )}
-
-                    <Button variant="soft" size="sm" icon={<FileText size={13} />} onClick={() => onOpenLogs(proj.id, null)}>
-                      日志
-                    </Button>
-                    <Tooltip title="打开目录">
-                      <Button variant="ghost" size="sm" style={{ padding: '4px 7px' }} onClick={() => openFolder(proj.rootDir)}>
-                        <FolderOpen size={14} />
+                      {proj.deployMode === 'managed' && proj.sourceDir && (
+                        <Tooltip title={`同步最新产物：${proj.sourceDir}`}>
+                          <Button
+                            variant="soft"
+                            size="sm"
+                            loading={busyKey === `redep:${proj.id}`}
+                            icon={<UploadCloud size={13} />}
+                            onClick={() => {
+                              const needPyInstall = proj.services.some(
+                                (s) => s.runtimes.some((r) => r.type === 'python') && Boolean(s.installCommand?.trim())
+                              );
+                              runAction(
+                                `redep:${proj.id}`,
+                                () =>
+                                  api.redeployProject(proj.id, {
+                                    buildFromSource: false,
+                                    installDepsAfterDeploy: needPyInstall,
+                                    restartAfter: anyRunning
+                                  }),
+                                '已更新部署'
+                              );
+                            }}
+                          >
+                            更新
+                          </Button>
+                        </Tooltip>
+                      )}
+                      <Button variant="soft" size="sm" icon={<FileText size={13} />} onClick={() => onOpenLogs(proj.id, null)}>
+                        日志
                       </Button>
-                    </Tooltip>
-                    <Tooltip title="编辑配置">
-                      <Button variant="ghost" size="sm" style={{ padding: '4px 7px' }} onClick={() => onEditProject(proj)}>
-                        <Edit3 size={14} />
-                      </Button>
-                    </Tooltip>
-                    <Popconfirm
-                      title={`移除「${proj.name}」？`}
-                      description="仅移除配置，不删本地源码。"
-                      confirmText="移除"
-                      cancelText="取消"
-                      onConfirm={() => runAction(`del:${proj.id}`, () => api.deleteProject(proj.id), '已移除')}
-                    >
-                      <Button variant="ghost" size="sm" style={{ padding: '4px 7px', color: 'var(--vela-danger)' }}>
-                        <Trash2 size={14} />
-                      </Button>
-                    </Popconfirm>
+                    </div>
                   </div>
                 </div>
 
                 {isExpanded && (
                   <div className="dock-services-panel">
-                    {proj.services.map((svc) => {
+                    {proj.services.map((svc, sIdx) => {
                       const st = svc.runtimeState;
                       const running = st?.status === 'running' || st?.status === 'starting';
+                      const proxySummary =
+                        svc.mode === 'static' && svc.proxyRules?.[0]
+                          ? `反代 ${svc.proxyRules[0].prefix} → ${svc.proxyRules[0].target}`
+                          : '';
+                      const subLine = svc.mode === 'static' ? proxySummary : svc.command || '未配置启动命令';
                       return (
                         <div key={svc.id} className="dock-service-item">
-                          <div className="dock-row" style={{ flex: 1, minWidth: 240 }}>
-                            {statusBadge(st?.status)}
-                            <Badge tone="neutral">{ROLE_LABELS[svc.role] || svc.role}</Badge>
-                            <strong style={{ color: 'var(--vela-text)' }}>{svc.name}</strong>
-                            {svc.mode === 'static' ? (
-                              <Badge tone="brand">静态反代 · {svc.staticDir}</Badge>
-                            ) : (
-                              <span className="dock-mono" style={{ fontSize: 12, color: 'var(--vela-text-secondary)' }}>
-                                {svc.command || '(未配置命令)'}
+                          <div className="dock-service-info">
+                            <div className="dock-service-top">
+                              {isMulti && <span className="dock-service-idx">#{sIdx + 1}</span>}
+                              {statusBadge(st?.status)}
+                              <span className="dock-service-name" title={svc.name}>
+                                {svc.name}
                               </span>
+                              {svc.mode === 'static' ? (
+                                <span className="dock-rt-tag">静态托管</span>
+                              ) : (
+                                svc.runtimes.map((r) => (
+                                  <span key={`${r.type}@${r.version}`} className="dock-rt-tag">
+                                    {r.type}@{r.version}
+                                  </span>
+                                ))
+                              )}
+                              {(st?.ports || []).map((p) => (
+                                <Tooltip key={p.port} title={`打开 ${p.url}`}>
+                                  <button type="button" className="dock-port-pill" onClick={() => openUrl(p.url)}>
+                                    :{p.port} <ExternalLink size={10} />
+                                  </button>
+                                </Tooltip>
+                              ))}
+                            </div>
+                            {subLine && (
+                              <div className="dock-service-cmd" title={subLine}>
+                                {subLine}
+                              </div>
                             )}
-                            {svc.runtimes.map((r) => (
-                              <Badge key={`${r.type}@${r.version}`} tone="neutral">
-                                {r.type}@{r.version}
-                              </Badge>
-                            ))}
-                            {(st?.ports || []).map((p) => (
-                              <button type="button" key={p.port} className="dock-port-pill" onClick={() => openUrl(p.url)}>
-                                :{p.port} <ExternalLink size={10} />
-                              </button>
-                            ))}
                             {st?.lastError && (
-                              <span style={{ color: 'var(--vela-danger)', fontSize: 12 }}>{st.lastError}</span>
+                              <div className="dock-service-err" title={st.lastError}>
+                                {st.lastError}
+                              </div>
                             )}
                           </div>
 
-                          <div className="dock-row">
+                          <div className="dock-service-actions">
                             {!running ? (
                               <Button
                                 variant="primary"
@@ -479,7 +493,12 @@ export const ProjectsView: React.FC<Props> = ({
                                 </Button>
                               </Tooltip>
                             )}
-                            <Button variant="ghost" size="sm" onClick={() => onOpenLogs(proj.id, svc.id)}>
+                            <Button
+                              variant="soft"
+                              size="sm"
+                              icon={<FileText size={12} />}
+                              onClick={() => onOpenLogs(proj.id, svc.id)}
+                            >
                               日志
                             </Button>
                           </div>

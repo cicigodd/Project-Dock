@@ -647,9 +647,9 @@ test('Multi-directory deploy preserves Java flags/config, keeps Node node_module
   const nodeDir = await makeTempDir('multi-node');
   const webDir = await makeTempDir('multi-web');
 
-  const daemon = new DockDaemon({ dataDir, port: 0, host: '127.0.0.1' });
+  const daemon = new DockDaemon({ dataDir });
   try {
-    await daemon.start();
+    await daemon.start({ port: 0, host: '127.0.0.1' });
     const { deployProjectToDock } = await import('../core/deployer.mjs');
 
     // Prepare Java target/ with runnable jar + external application.yml + config/
