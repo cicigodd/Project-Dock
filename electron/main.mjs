@@ -61,12 +61,6 @@ function updateTrayMenu() {
       click: () => showMainWindow()
     },
     {
-      label: '在浏览器中打开',
-      click: () => {
-        if (daemonInfo?.url) shell.openExternal(daemonInfo.url);
-      }
-    },
-    {
       label: '启动全部自启项目',
       click: () => {
         daemon.processManager.startAutoStartProjects().catch(() => {});
