@@ -61,6 +61,129 @@ function emptyProject(): ProjectItem {
   };
 }
 
+type ProjectPreset = 'auto' | 'static' | 'node' | 'python' | 'java' | 'go' | 'fullstack';
+
+const PRESET_OPTIONS: { key: ProjectPreset; label: string }[] = [
+  { key: 'auto', label: '自动识别' },
+  { key: 'static', label: '前端静态站' },
+  { key: 'node', label: 'Node.js' },
+  { key: 'python', label: 'Python' },
+  { key: 'java', label: 'Java JAR' },
+  { key: 'go', label: 'Go / 可执行' },
+  { key: 'fullstack', label: '前后端分离' }
+];
+
+function pickDefaultRuntime(runtimes: RuntimeOverview | null, type: RuntimeType) {
+  const installed = runtimes?.installed?.find((i) => i.type === type);
+  if (installed) return [{ type, version: installed.version }];
+  const grp = runtimes?.catalog?.find((g) => g.type === type);
+  const rec = grp?.versions.find((v) => v.recommended) || grp?.versions[0];
+  return rec ? [{ type, version: rec.version }] : [];
+}
+
+function buildPresetServices(preset: ProjectPreset, runtimes: RuntimeOverview | null): ServiceConfig[] {
+  if (preset === 'static') {
+    return [
+      {
+        ...emptyService(0),
+        id: 'web',
+        name: '前端站点',
+        role: 'static',
+        mode: 'static',
+        staticDir: '.',
+        spaFallback: true
+      }
+    ];
+  }
+  if (preset === 'node') {
+    return [
+      {
+        ...emptyService(0),
+        id: 'node-app',
+        name: 'Node 服务',
+        role: 'backend',
+        mode: 'process',
+        command: 'node index.js',
+        installCommand: 'npm install --omit=dev',
+        runtimes: pickDefaultRuntime(runtimes, 'node'),
+        expectedPort: 3000
+      }
+    ];
+  }
+  if (preset === 'python') {
+    return [
+      {
+        ...emptyService(0),
+        id: 'python-app',
+        name: 'Python 服务',
+        role: 'backend',
+        mode: 'process',
+        command: 'python -m uvicorn main:app --host 127.0.0.1 --port 8000',
+        installCommand: 'pip install -r requirements.txt',
+        runtimes: pickDefaultRuntime(runtimes, 'python'),
+        expectedPort: 8000
+      }
+    ];
+  }
+  if (preset === 'java') {
+    return [
+      {
+        ...emptyService(0),
+        id: 'java-app',
+        name: 'Java 服务',
+        role: 'backend',
+        mode: 'process',
+        command: 'java -jar app.jar',
+        runtimes: pickDefaultRuntime(runtimes, 'java'),
+        expectedPort: 8080
+      }
+    ];
+  }
+  if (preset === 'go') {
+    return [
+      {
+        ...emptyService(0),
+        id: 'go-app',
+        name: '可执行服务',
+        role: 'backend',
+        mode: 'process',
+        command: '.\\app.exe',
+        runtimes: pickDefaultRuntime(runtimes, 'go'),
+        expectedPort: 8080
+      }
+    ];
+  }
+  if (preset === 'fullstack') {
+    return [
+      {
+        ...emptyService(0),
+        id: 'backend',
+        name: '后端服务',
+        role: 'backend',
+        cwd: 'backend',
+        mode: 'process',
+        command: 'python -m uvicorn main:app --host 127.0.0.1 --port 8000',
+        installCommand: 'pip install -r requirements.txt',
+        runtimes: pickDefaultRuntime(runtimes, 'python'),
+        expectedPort: 8000
+      },
+      {
+        ...emptyService(1),
+        id: 'frontend',
+        name: '前端静态站',
+        role: 'frontend',
+        cwd: 'frontend',
+        mode: 'static',
+        staticDir: 'dist',
+        spaFallback: true,
+        proxyRules: [{ prefix: '/api', target: 'service:backend', stripPrefix: false }],
+        dependsOn: [{ serviceId: 'backend', waitFor: 'port' }]
+      }
+    ];
+  }
+  return [emptyService(0)];
+}
+
 export const ProjectModal: React.FC<Props> = ({
   initialProject,
   runtimes,
@@ -69,6 +192,7 @@ export const ProjectModal: React.FC<Props> = ({
   onInstallRuntime,
   notify
 }) => {
+  const [preset, setPreset] = useState<ProjectPreset>('auto');
   const [form, setForm] = useState<ProjectItem>(() =>
     initialProject ? structuredClone(initialProject) : emptyProject()
   );
@@ -80,8 +204,29 @@ export const ProjectModal: React.FC<Props> = ({
   const [missingRts, setMissingRts] = useState<{ type: string; version: string; key: string }[]>([]);
 
   const installedSet = new Set((runtimes?.installed || []).map((i) => i.key));
-  const isManaged = (form.deployMode || 'managed') === 'managed';
-  const isNewOrRedeploy = !initialProject && isManaged;
+  const isNew = !initialProject;
+
+  const applyPreset = (next: ProjectPreset) => {
+    setPreset(next);
+    setTopologyHint('');
+    if (next === 'auto') {
+      if ((form.sourceDir || form.rootDir).trim()) {
+        runDetect(form.sourceDir || form.rootDir);
+      }
+      return;
+    }
+    const presetServices = buildPresetServices(next, runtimes);
+    const missing = presetServices
+      .flatMap((s) => s.runtimes)
+      .map((r) => ({ ...r, key: `${r.type}@${r.version}` }))
+      .filter((r) => !installedSet.has(r.key));
+    setMissingRts(missing);
+    setForm((prev) => ({
+      ...prev,
+      deployMode: 'managed',
+      services: presetServices
+    }));
+  };
 
   const runDetect = async (dirPath: string) => {
     if (!dirPath.trim()) return;
@@ -90,9 +235,10 @@ export const ProjectModal: React.FC<Props> = ({
       const res = await api.detectProject(dirPath.trim());
       setForm({
         ...res.draft,
-        deployMode: form.deployMode || 'managed',
+        deployMode: 'managed',
         sourceDir: dirPath.trim(),
-        id: initialProject?.id || res.draft.id
+        id: initialProject?.id || res.draft.id,
+        services: (res.draft.services || []).map((s) => ({ ...s, isolation: 'strict' }))
       });
       setTopologyHint(
         res.topology === 'fullstack-separated'
@@ -110,12 +256,14 @@ export const ProjectModal: React.FC<Props> = ({
   const handleBrowseRoot = async () => {
     const picked = await pickFolder(form.sourceDir || form.rootDir || undefined);
     if (!picked) return;
+    const folderName = picked.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
     setForm((prev) => ({
       ...prev,
+      name: prev.name.trim() ? prev.name : folderName,
       sourceDir: picked,
       rootDir: initialProject ? prev.rootDir : picked
     }));
-    if (!initialProject) {
+    if (isNew && preset === 'auto') {
       await runDetect(picked);
     }
   };
@@ -153,25 +301,26 @@ export const ProjectModal: React.FC<Props> = ({
   const handleSave = async () => {
     if (!form.name.trim()) return notify('请填写项目名称', true);
     const chosenDir = (form.sourceDir || form.rootDir || '').trim();
-    if (!chosenDir) return notify('请选择项目产物或来源目录', true);
-    if (form.services.length === 0) return notify('至少需要一个服务单元', true);
+    if (!chosenDir) return notify('请选择产物目录', true);
+    if (form.services.length === 0) return notify('至少需要一个服务', true);
+    const strictServices = form.services.map((s) => ({ ...s, isolation: 'strict' as const }));
     setSaving(true);
     try {
-      if (isNewOrRedeploy) {
+      if (isNew) {
         await api.deployProject({
-          project: { ...form, sourceDir: chosenDir, rootDir: chosenDir, deployMode: 'managed' },
+          project: { ...form, sourceDir: chosenDir, rootDir: chosenDir, deployMode: 'managed', services: strictServices },
           buildFromSource,
           installDepsAfterDeploy
         });
         notify('已部署到独立托管目录');
       } else {
-        await api.saveProject(form);
-        notify(initialProject ? '已保存' : '已添加');
+        await api.saveProject({ ...form, services: strictServices });
+        notify('已保存');
       }
       onSaved();
       onClose();
     } catch (err: any) {
-      notify(err.message || '保存/部署失败', true);
+      notify(err.message || '部署失败', true);
     } finally {
       setSaving(false);
     }
@@ -196,47 +345,38 @@ export const ProjectModal: React.FC<Props> = ({
         <div className="dock-row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="soft" onClick={onClose}>取消</Button>
           <Button variant="primary" loading={saving} onClick={handleSave}>
-            {isNewOrRedeploy ? '部署并保存' : '保存'}
+            {isNew ? '部署并保存' : '保存'}
           </Button>
         </div>
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {!initialProject && (
-          <div className="dock-between">
+        {isNew && (
+          <div className="dock-field">
+            <span className="dock-field-label">项目类型</span>
             <MagneticPills
-              options={[
-                { key: 'managed', label: '独立托管（推荐）' },
-                { key: 'linked', label: '直连目录' }
-              ]}
-              value={form.deployMode || 'managed'}
-              onChange={(v) => setForm({ ...form, deployMode: v as 'managed' | 'linked' })}
+              options={PRESET_OPTIONS}
+              value={preset}
+              onChange={applyPreset}
               variant="dark-pill"
               size="sm"
-              ariaLabel="选择部署模式"
+              ariaLabel="选择项目类型"
             />
           </div>
         )}
 
-        {isManaged && !initialProject && (
-          <Alert
-            tone="info"
-            title="产物将复制到独立 apps 目录运行，原源码改动互不影响。"
-          />
-        )}
-
         <div className="dock-field">
-          <span className="dock-field-label">{isManaged ? '产物 / 来源目录' : '项目根目录'}</span>
+          <span className="dock-field-label">{isNew ? '产物目录' : '托管目录'}</span>
           <div className="dock-row">
             <Input
               mono
               style={{ flex: 1 }}
-              placeholder="如 D:\code\my-app"
-              value={isManaged && !initialProject ? (form.sourceDir || form.rootDir) : form.rootDir}
+              placeholder="如 D:\builds\my-app"
+              value={isNew ? (form.sourceDir || form.rootDir) : form.rootDir}
               onChange={(e) => {
                 const v = e.target.value;
                 setForm((prev) =>
-                  isManaged && !initialProject ? { ...prev, sourceDir: v, rootDir: v } : { ...prev, rootDir: v }
+                  isNew ? { ...prev, sourceDir: v, rootDir: v } : { ...prev, rootDir: v }
                 );
               }}
             />
@@ -253,7 +393,7 @@ export const ProjectModal: React.FC<Props> = ({
               识别
             </Button>
           </div>
-          {isManaged && !initialProject && (
+          {isNew && (
             <div className="dock-row" style={{ marginTop: 6, gap: 16 }}>
               <Switch size="sm" checked={buildFromSource} onChange={setBuildFromSource} label="部署前先 Build" />
               <Switch size="sm" checked={installDepsAfterDeploy} onChange={setInstallDepsAfterDeploy} label="部署后自动装依赖" />
@@ -533,37 +673,25 @@ export const ProjectModal: React.FC<Props> = ({
                   placeholder="例如 5173 / 8000"
                 />
               </div>
-              <div className="dock-field">
-                <span className="dock-field-label">隔离与前置依赖</span>
-                <div className="dock-row">
+              {form.services.length > 1 && (
+                <div className="dock-field">
+                  <span className="dock-field-label">前置依赖</span>
                   <Select
-                    style={{ flex: 1 }}
-                    value={svc.isolation}
-                    onChange={(v) => updateService(idx, { isolation: v as ServiceConfig['isolation'] })}
+                    value={svc.dependsOn[0]?.serviceId || ''}
+                    onChange={(v) =>
+                      updateService(idx, {
+                        dependsOn: v ? [{ serviceId: v, waitFor: 'port' }] : []
+                      })
+                    }
                     options={[
-                      { value: 'strict', label: '严格隔离（屏蔽宿主机）' },
-                      { value: 'hybrid', label: '兼容模式（宿主机兜底）' }
+                      { value: '', label: '无前置依赖' },
+                      ...form.services
+                        .filter((_, j) => j !== idx)
+                        .map((other) => ({ value: other.id, label: `先等「${other.name}」就绪` }))
                     ]}
                   />
-                  {form.services.length > 1 && (
-                    <Select
-                      style={{ flex: 1 }}
-                      value={svc.dependsOn[0]?.serviceId || ''}
-                      onChange={(v) =>
-                        updateService(idx, {
-                          dependsOn: v ? [{ serviceId: v, waitFor: 'port' }] : []
-                        })
-                      }
-                      options={[
-                        { value: '', label: '无前置依赖' },
-                        ...form.services
-                          .filter((_, j) => j !== idx)
-                          .map((other) => ({ value: other.id, label: `先等「${other.name}」就绪` }))
-                      ]}
-                    />
-                  )}
                 </div>
-              </div>
+              )}
             </div>
           </TitaniumCard>
         ))}
