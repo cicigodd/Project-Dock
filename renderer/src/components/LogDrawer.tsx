@@ -58,7 +58,7 @@ export const LogDrawer: React.FC<Props> = ({
         project ? (
           <div className="dock-row">
             <Terminal size={16} style={{ color: 'var(--vela-text)' }} />
-            <span>实时运行日志 · {project.name}</span>
+            <span>日志 · {project.name}</span>
             <Badge tone="neutral">{visibleLogs.length} 行</Badge>
           </div>
         ) : undefined
@@ -92,7 +92,7 @@ export const LogDrawer: React.FC<Props> = ({
                 size="sm"
                 allowClear
                 style={{ width: 185 }}
-                placeholder="搜索日志关键词..."
+                placeholder="搜索日志..."
                 value={grep}
                 onChange={(e) => setGrep(e.target.value)}
               />
@@ -126,7 +126,7 @@ export const LogDrawer: React.FC<Props> = ({
             style={{ minHeight: '54vh', maxHeight: '72vh' }}
           >
             {visibleLogs.length === 0 ? (
-              <div style={{ color: '#71717a' }}>暂无日志输出...</div>
+              <div style={{ color: '#71717a' }}>暂无日志</div>
             ) : (
               visibleLogs.map((l, idx) => (
                 <div key={idx} className={l.stream === 'stderr' ? 'dock-log-err' : undefined}>

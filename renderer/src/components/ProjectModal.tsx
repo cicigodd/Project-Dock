@@ -96,8 +96,8 @@ export const ProjectModal: React.FC<Props> = ({
       });
       setTopologyHint(
         res.topology === 'fullstack-separated'
-          ? `已根据特征文件识别为前后端分离结构（共 ${res.draft.services.length} 个服务，已自动编排依赖与 /api 反代）`
-          : `已根据特征文件识别（共 ${res.draft.services.length} 个服务）`
+          ? `已识别为前后端分离（${res.draft.services.length} 服务）`
+          : `已识别（${res.draft.services.length} 服务）`
       );
       setMissingRts(res.missingRuntimes || []);
     } catch (err: any) {
@@ -163,10 +163,10 @@ export const ProjectModal: React.FC<Props> = ({
           buildFromSource,
           installDepsAfterDeploy
         });
-        notify('项目已独立部署到母座托管目录，原目录后续改动不会影响运行');
+        notify('已部署到独立托管目录');
       } else {
         await api.saveProject(form);
-        notify(initialProject ? '项目配置已更新' : '项目已添加到母座');
+        notify(initialProject ? '已保存' : '已添加');
       }
       onSaved();
       onClose();
@@ -190,13 +190,13 @@ export const ProjectModal: React.FC<Props> = ({
       open
       width={860}
       maximizable
-      title={initialProject ? `编辑项目 · ${initialProject.name}` : '导入 / 新建项目'}
+      title={initialProject ? `编辑 · ${initialProject.name}` : '导入项目'}
       onClose={onClose}
       footer={
         <div className="dock-row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="soft" onClick={onClose}>取消</Button>
           <Button variant="primary" loading={saving} onClick={handleSave}>
-            {isNewOrRedeploy ? '部署到母座目录并保存' : '保存项目'}
+            {isNewOrRedeploy ? '部署并保存' : '保存'}
           </Button>
         </div>
       }
@@ -206,8 +206,8 @@ export const ProjectModal: React.FC<Props> = ({
           <div className="dock-between">
             <MagneticPills
               options={[
-                { key: 'managed', label: '独立部署到母座目录（推荐 · 源码隔离）' },
-                { key: 'linked', label: '直连原目录运行（调试模式）' }
+                { key: 'managed', label: '独立托管（推荐）' },
+                { key: 'linked', label: '直连目录' }
               ]}
               value={form.deployMode || 'managed'}
               onChange={(v) => setForm({ ...form, deployMode: v as 'managed' | 'linked' })}
@@ -221,22 +221,17 @@ export const ProjectModal: React.FC<Props> = ({
         {isManaged && !initialProject && (
           <Alert
             tone="info"
-            title="独立部署模式：母座会把你选中的打包产物（dist / .jar / .exe / 应用包）复制到母座专属 apps 目录中运行"
-            description="你之后在源码目录改代码、切分支甚至删掉源码，都不会影响母座里正在运行的稳定版本；需要升级时点卡片上的「更新部署」即可。"
+            title="产物将复制到独立 apps 目录运行，原源码改动互不影响。"
           />
         )}
 
         <div className="dock-field">
-          <span className="dock-field-label">
-            {isManaged
-              ? '打包产物目录 / 来源目录（支持已打包的 dist / .jar / .exe，也支持选源码目录后自动打包再部署）'
-              : '项目根目录（直连运行）'}
-          </span>
+          <span className="dock-field-label">{isManaged ? '产物 / 来源目录' : '项目根目录'}</span>
           <div className="dock-row">
             <Input
               mono
               style={{ flex: 1 }}
-              placeholder="例如 D:\builds\my-shop 或 D:\code\my-shop"
+              placeholder="如 D:\code\my-app"
               value={isManaged && !initialProject ? (form.sourceDir || form.rootDir) : form.rootDir}
               onChange={(e) => {
                 const v = e.target.value;
@@ -246,7 +241,7 @@ export const ProjectModal: React.FC<Props> = ({
               }}
             />
             <Button variant="soft" icon={<FolderOpen size={14} />} onClick={handleBrowseRoot}>
-              选择目录
+              浏览
             </Button>
             <Button
               variant="primary"
@@ -255,23 +250,13 @@ export const ProjectModal: React.FC<Props> = ({
               icon={<Sparkles size={14} />}
               onClick={() => runDetect(form.sourceDir || form.rootDir)}
             >
-              智能识别
+              识别
             </Button>
           </div>
           {isManaged && !initialProject && (
             <div className="dock-row" style={{ marginTop: 6, gap: 16 }}>
-              <Switch
-                size="sm"
-                checked={buildFromSource}
-                onChange={setBuildFromSource}
-                label="部署前先在源目录执行 Build 构建（导入已打包产物保持关闭）"
-              />
-              <Switch
-                size="sm"
-                checked={installDepsAfterDeploy}
-                onChange={setInstallDepsAfterDeploy}
-                label="部署后在母座目录自动装依赖"
-              />
+              <Switch size="sm" checked={buildFromSource} onChange={setBuildFromSource} label="部署前先 Build" />
+              <Switch size="sm" checked={installDepsAfterDeploy} onChange={setInstallDepsAfterDeploy} label="部署后自动装依赖" />
             </div>
           )}
           {topologyHint && <Alert tone="success" title={topologyHint} />}
@@ -280,13 +265,13 @@ export const ProjectModal: React.FC<Props> = ({
         {missingRts.length > 0 && (
           <Alert
             tone="warn"
-            title="检测到项目所需的隔离运行环境尚未下载"
+            title="缺少运行环境"
             description={
               <div className="dock-between" style={{ marginTop: 6 }}>
                 <div className="dock-row">
                   {missingRts.map((m) => (
                     <Badge key={m.key} tone={installedSet.has(m.key) ? 'success' : 'warn'}>
-                      {m.key} {installedSet.has(m.key) ? '✓ 已安装' : '待下载'}
+                      {m.key} {installedSet.has(m.key) ? '✓' : '未安装'}
                     </Badge>
                   ))}
                 </div>
@@ -298,10 +283,10 @@ export const ProjectModal: React.FC<Props> = ({
                     for (const m of missingRts) {
                       if (!installedSet.has(m.key)) onInstallRuntime(m.type, m.version);
                     }
-                    notify('已开始后台下载缺失的隔离运行环境，可在「运行环境中心」查看进度');
+                    notify('已开始后台下载缺失环境');
                   }}
                 >
-                  一键拉取全部缺失环境
+                  全部下载
                 </Button>
               </div>
             }
@@ -314,15 +299,15 @@ export const ProjectModal: React.FC<Props> = ({
             <Input
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="例如 电商全栈平台"
+              placeholder="如 my-shop"
             />
           </div>
           <div className="dock-field">
-            <span className="dock-field-label">分组标签</span>
+            <span className="dock-field-label">分组</span>
             <Input
               value={form.group}
               onChange={(e) => setForm({ ...form, group: e.target.value })}
-              placeholder="例如 全栈项目 / 前端 / AI工具"
+              placeholder="默认分组"
             />
           </div>
         </div>
@@ -331,7 +316,7 @@ export const ProjectModal: React.FC<Props> = ({
           <Switch
             checked={form.autoStart}
             onChange={(checked) => setForm({ ...form, autoStart: checked })}
-            label="随项目母座开机自动启动"
+            label="开机自启"
           />
           <Button
             variant="soft"
@@ -339,7 +324,7 @@ export const ProjectModal: React.FC<Props> = ({
             icon={<Plus size={14} />}
             onClick={() => setForm({ ...form, services: [...form.services, emptyService(form.services.length)] })}
           >
-            添加子服务（如前后端分离）
+            添加服务
           </Button>
         </div>
 
@@ -367,8 +352,8 @@ export const ProjectModal: React.FC<Props> = ({
                 <Input value={svc.name} onChange={(e) => updateService(idx, { name: e.target.value })} />
               </div>
               <div className="dock-field">
-                <span className="dock-field-label">子目录（相对项目根目录，如 frontend / backend / .）</span>
-                <Input mono value={svc.cwd} onChange={(e) => updateService(idx, { cwd: e.target.value })} />
+                <span className="dock-field-label">子目录</span>
+                <Input mono value={svc.cwd} onChange={(e) => updateService(idx, { cwd: e.target.value })} placeholder="如 backend 或 ." />
               </div>
               <div className="dock-field">
                 <span className="dock-field-label">角色</span>
@@ -390,8 +375,8 @@ export const ProjectModal: React.FC<Props> = ({
                   value={svc.mode}
                   onChange={(v) => updateService(idx, { mode: v as ServiceConfig['mode'] })}
                   options={[
-                    { value: 'process', label: '命令行进程（Dev / API 服务）' },
-                    { value: 'static', label: '内置静态前端托管 + /api 反代（类宝塔）' }
+                    { value: 'process', label: '命令行进程' },
+                    { value: 'static', label: '静态托管 + /api 反代' }
                   ]}
                 />
               </div>
@@ -476,7 +461,7 @@ export const ProjectModal: React.FC<Props> = ({
             )}
 
             <div className="dock-field">
-              <span className="dock-field-label">绑定的独立隔离运行环境（完全不依赖宿主机全局版本）</span>
+              <span className="dock-field-label">隔离运行环境</span>
               <div className="dock-row">
                 {svc.runtimes.map((rt) => {
                   const key = `${rt.type}@${rt.version}`;
@@ -527,7 +512,7 @@ export const ProjectModal: React.FC<Props> = ({
 
             <div className="dock-form-grid">
               <div className="dock-field">
-                <span className="dock-field-label">预期端口（可选，静态模式留空自动分配）</span>
+                <span className="dock-field-label">预期端口（可选）</span>
                 <Input
                   mono
                   type="number"
@@ -549,7 +534,7 @@ export const ProjectModal: React.FC<Props> = ({
                 />
               </div>
               <div className="dock-field">
-                <span className="dock-field-label">隔离模式 & 前置启动依赖</span>
+                <span className="dock-field-label">隔离与前置依赖</span>
                 <div className="dock-row">
                   <Select
                     style={{ flex: 1 }}

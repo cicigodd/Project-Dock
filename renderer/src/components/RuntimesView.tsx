@@ -45,10 +45,10 @@ export const RuntimesView: React.FC<Props> = ({
   const handleInstall = async (type: string, version: string) => {
     try {
       await api.installRuntime(type, version, false);
-      notify(`开始下载隔离环境 ${type}@${version}`);
+      notify(`开始下载 ${type}@${version}`);
       onRefresh();
     } catch (err: any) {
-      notify(err.message || '启动下载失败', true);
+      notify(err.message || '下载失败', true);
     }
   };
 
@@ -85,21 +85,19 @@ export const RuntimesView: React.FC<Props> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <TitaniumCard variant="hero" spotlight style={{ padding: '22px 24px' }}>
+      <TitaniumCard variant="hero" spotlight style={{ padding: '20px 24px' }}>
         <SectionHeader
-          eyebrow="RUNTIME HUB · 宝塔式独立隔离环境库"
-          title="运行环境中心"
-          subtitle="按项目与版本一键下载免安装便携版运行时，完全不依赖宿主机全局环境，多版本共存零冲突"
+          title="运行环境"
           rightSlot={
             <div className="dock-row">
               <Select
                 size="sm"
-                style={{ width: 150 }}
+                style={{ width: 140 }}
                 value={settings?.mirrorMode || 'china'}
                 onChange={(v) => onUpdateSettings({ mirrorMode: v as DockSettings['mirrorMode'] })}
                 options={[
-                  { value: 'china', label: '国内镜像加速' },
-                  { value: 'official', label: '官方直连源' },
+                  { value: 'china', label: '国内镜像' },
+                  { value: 'official', label: '官方源' },
                   { value: 'custom', label: '自定义镜像' }
                 ]}
               />
@@ -113,19 +111,18 @@ export const RuntimesView: React.FC<Props> = ({
         <div className="dock-between" style={{ paddingTop: 4 }}>
           <div className="dock-row">
             <HardDrive size={15} style={{ color: 'var(--vela-text-secondary)' }} />
-            <span style={{ fontSize: 12.5, color: 'var(--vela-text-secondary)' }}>环境存放目录：</span>
             <span className="dock-mono" style={{ fontSize: 12, color: 'var(--vela-text)' }}>
               {runtimes?.runtimesDir || '...'}
             </span>
             <Badge tone="neutral">
-              已装 {runtimes?.installed?.length || 0} 个 · 共 {formatBytes(totalBytes)}
+              {runtimes?.installed?.length || 0} 个 · {formatBytes(totalBytes)}
             </Badge>
           </div>
 
           <div className="dock-row">
             <Select
               size="sm"
-              style={{ width: 118 }}
+              style={{ width: 112 }}
               value={customType}
               onChange={(v) => setCustomType(v as RuntimeType)}
               options={[
@@ -139,8 +136,8 @@ export const RuntimesView: React.FC<Props> = ({
             <Input
               mono
               size="sm"
-              style={{ width: 185 }}
-              placeholder="输入版本号如 20.16.0"
+              style={{ width: 165 }}
+              placeholder="版本号，如 20.16.0"
               value={customVer}
               onChange={(e) => setCustomVer(e.target.value)}
             />
@@ -154,7 +151,7 @@ export const RuntimesView: React.FC<Props> = ({
                 setCustomVer('');
               }}
             >
-              下载指定版本
+              下载
             </Button>
           </div>
         </div>
@@ -213,7 +210,7 @@ export const RuntimesView: React.FC<Props> = ({
 
                     <div className="dock-between" style={{ marginTop: 'auto' }}>
                       <span style={{ fontSize: 12, color: 'var(--vela-text-muted)' }}>
-                        {ver.usedBy.length > 0 ? `被 ${ver.usedBy.length} 个服务引用` : '暂未被引用'}
+                        {ver.usedBy.length > 0 ? `${ver.usedBy.length} 个服务在用` : '未使用'}
                       </span>
                       {active ? (
                         <Button variant="danger" size="sm" icon={<XCircle size={13} />} onClick={() => handleCancel(grp.type, ver.version)}>
@@ -221,8 +218,8 @@ export const RuntimesView: React.FC<Props> = ({
                         </Button>
                       ) : ver.installed ? (
                         <Popconfirm
-                          title={`卸载隔离环境 ${grp.label} ${ver.version}？`}
-                          confirmText="确认卸载"
+                          title={`卸载 ${grp.label} ${ver.version}？`}
+                          confirmText="卸载"
                           cancelText="取消"
                           onConfirm={() => handleUninstall(grp.type, ver.version)}
                         >
@@ -230,7 +227,7 @@ export const RuntimesView: React.FC<Props> = ({
                         </Popconfirm>
                       ) : (
                         <Button variant="primary" size="sm" icon={<Download size={13} />} onClick={() => handleInstall(grp.type, ver.version)}>
-                          一键下载
+                          下载
                         </Button>
                       )}
                     </div>

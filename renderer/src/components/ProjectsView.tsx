@@ -105,41 +105,29 @@ export const ProjectsView: React.FC<Props> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <TitaniumCard variant="hero" spotlight style={{ padding: '22px 24px' }}>
+      <TitaniumCard variant="hero" spotlight style={{ padding: '20px 24px' }}>
         <SectionHeader
-          eyebrow="WORKSPACE · 项目母座控制台"
-          title="本地项目管理"
-          subtitle="一键编排 Python / Node / Java / Go / 前端及前后端分离项目，实时反查 Windows 监听端口"
+          title="项目管理"
           rightSlot={
             <Button variant="primary" icon={<Plus size={15} />} onClick={onCreateNew}>
-              导入 / 新建项目
+              导入项目
             </Button>
           }
         />
 
         <div className="dock-bento-kpi" style={{ marginBottom: 0 }}>
-          <StatCard
-            label="托管项目"
-            value={<NumberTicker value={projects.length} decimals={0} />}
-            subtext="含单服务与前后端分离"
-          />
+          <StatCard label="托管项目" value={<NumberTicker value={projects.length} decimals={0} />} />
           <StatCard
             label="运行中服务"
             value={<NumberTicker value={totalRunningServices} decimals={0} />}
             tone={totalRunningServices > 0 ? 'success' : 'default'}
-            subtext="进程树整树托管"
           />
           <StatCard
-            label="实时监听端口"
+            label="监听端口"
             value={<NumberTicker value={totalActivePorts} decimals={0} />}
             tone={totalActivePorts > 0 ? 'success' : 'default'}
-            subtext="OS 级 PID 树自动识别"
           />
-          <StatCard
-            label="已装隔离环境"
-            value={<NumberTicker value={runtimes?.installed?.length || 0} decimals={0} />}
-            subtext="独立运行不污染本机"
-          />
+          <StatCard label="已装环境" value={<NumberTicker value={runtimes?.installed?.length || 0} decimals={0} />} />
         </div>
       </TitaniumCard>
 
@@ -155,8 +143,8 @@ export const ProjectsView: React.FC<Props> = ({
         <Input
           allowClear
           prefix={<Search size={14} />}
-          placeholder="搜索项目名、路径、启动命令..."
-          style={{ width: 280 }}
+          placeholder="搜索项目、路径或命令..."
+          style={{ width: 260 }}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -165,11 +153,11 @@ export const ProjectsView: React.FC<Props> = ({
       {filtered.length === 0 ? (
         <TitaniumCard style={{ padding: '28px 20px' }}>
           <Empty
-            title="还没有托管的项目"
-            description="点击「导入 / 新建项目」，选择任意本地代码目录即可按特征文件自动识别单项目或前后端分离架构，并一键拉取缺失的独立运行环境。"
+            title="暂无项目"
+            description="选择本地目录即可自动识别并托管。"
             action={
               <Button variant="primary" icon={<Plus size={15} />} onClick={onCreateNew}>
-                立即导入第一个项目
+                导入项目
               </Button>
             }
           />
@@ -201,10 +189,10 @@ export const ProjectsView: React.FC<Props> = ({
                         </span>
                         {statusBadge(proj.status)}
                         <Badge tone={proj.deployMode === 'managed' ? 'success' : 'neutral'}>
-                          {proj.deployMode === 'managed' ? '母座独立托管' : '直连目录'}
+                          {proj.deployMode === 'managed' ? '独立托管' : '直连目录'}
                         </Badge>
                         <Badge tone="neutral">{proj.group}</Badge>
-                        {isMulti && <Badge tone="ink">前后端 · {proj.services.length} 服务</Badge>}
+                        {isMulti && <Badge tone="ink">{proj.services.length} 服务</Badge>}
                       </div>
                       <div
                         className="dock-mono"
@@ -216,7 +204,7 @@ export const ProjectsView: React.FC<Props> = ({
                           textOverflow: 'ellipsis'
                         }}
                       >
-                        运行目录：{proj.rootDir}
+                        {proj.rootDir}
                       </div>
                     </div>
                   </div>
@@ -266,23 +254,23 @@ export const ProjectsView: React.FC<Props> = ({
                       </>
                     )}
 
-                    <Tooltip title="开机随母座自启">
+                    <Tooltip title="开机自启">
                       <Switch
                         size="sm"
-                        ariaLabel="开机随母座自启"
+                        ariaLabel="开机自启"
                         checked={proj.autoStart}
                         onChange={(checked) =>
                           runAction(
                             `auto:${proj.id}`,
                             () => api.saveProject({ ...proj, autoStart: checked }),
-                            checked ? '已开启随母座自启' : '已关闭随母座自启'
+                            checked ? '已开启自启' : '已关闭自启'
                           )
                         }
                       />
                     </Tooltip>
 
                     {proj.deployMode === 'managed' && proj.sourceDir && (
-                      <Tooltip title={`从来源目录重新同步最新打包产物到母座：${proj.sourceDir}`}>
+                      <Tooltip title={`同步最新产物：${proj.sourceDir}`}>
                         <Button
                           variant="soft"
                           size="sm"
@@ -292,7 +280,7 @@ export const ProjectsView: React.FC<Props> = ({
                             runAction(
                               `redep:${proj.id}`,
                               () => api.redeployProject(proj.id, { buildFromSource: false, restartAfter: anyRunning }),
-                              `已从来源目录更新「${proj.name}」的部署版本`
+                              '已更新部署'
                             )
                           }
                         >
@@ -316,10 +304,10 @@ export const ProjectsView: React.FC<Props> = ({
                     </Tooltip>
                     <Popconfirm
                       title={`移除「${proj.name}」？`}
-                      description="仅从母座移除配置，不会删除磁盘上的任何项目源码。"
-                      confirmText="确认移除"
+                      description="仅移除配置，不删本地源码。"
+                      confirmText="移除"
                       cancelText="取消"
-                      onConfirm={() => runAction(`del:${proj.id}`, () => api.deleteProject(proj.id), '已移除项目')}
+                      onConfirm={() => runAction(`del:${proj.id}`, () => api.deleteProject(proj.id), '已移除')}
                     >
                       <Button variant="ghost" size="sm" style={{ padding: '4px 7px', color: 'var(--vela-danger)' }}>
                         <Trash2 size={14} />
@@ -420,14 +408,14 @@ export const ProjectsView: React.FC<Props> = ({
                               </Button>
                             )}
                             {svc.mode === 'process' && (
-                              <Tooltip title="打开已注入该项目独立隔离运行环境（Node/Python/JDK/venv）的 PowerShell 终端，敲命令不影响宿主机环境">
+                              <Tooltip title="在隔离环境中打开终端">
                                 <Button
                                   variant="soft"
                                   size="sm"
                                   icon={<Terminal size={12} />}
-                                  onClick={() => runAction(`term:${proj.id}:${svc.id}`, () => api.openTerminal(proj.id, svc.id), '已打开隔离终端窗口')}
+                                  onClick={() => runAction(`term:${proj.id}:${svc.id}`, () => api.openTerminal(proj.id, svc.id), '已打开终端')}
                                 >
-                                  隔离终端
+                                  终端
                                 </Button>
                               </Tooltip>
                             )}

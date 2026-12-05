@@ -226,7 +226,7 @@ const DockInner: React.FC = () => {
       statusDot="live"
       statusText={`MCP :${settings?.port || 18080}`}
       onStatusClick={() => setTab('mcp')}
-      statusTitle="点击查看 MCP 接入配置"
+      statusTitle="MCP 配置"
       navItems={navOptions}
       activeNav={tab}
       onNavChange={setTab}
@@ -238,14 +238,14 @@ const DockInner: React.FC = () => {
         />
       }
       actions={[
-        { id: 'new', label: '导入 / 新建项目', hint: 'Project', icon: <Plus size={14} />, onSelect: () => setModalProject(null) },
-        { id: 'refresh', label: '立即刷新全部项目与环境状态', hint: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => { refreshAll(); notify('已刷新状态'); } },
-        { id: 'lay-side', label: '切换布局：左侧折叠菜单栏', hint: 'Sidebar', icon: <PanelLeft size={14} />, onSelect: () => setLayout('sidebar') },
-        { id: 'lay-isl', label: '切换布局：顶部悬浮灵动岛', hint: 'Island', icon: <AppWindow size={14} />, onSelect: () => setLayout('island') },
-        { id: 'lay-top', label: '切换布局：经典吸顶顶栏', hint: 'Topbar', icon: <PanelTop size={14} />, onSelect: () => setLayout('topbar') },
+        { id: 'new', label: '新建 / 导入项目', hint: 'Project', icon: <Plus size={14} />, onSelect: () => setModalProject(null) },
+        { id: 'refresh', label: '刷新状态', hint: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => { refreshAll(); notify('已刷新'); } },
+        { id: 'lay-side', label: '左侧菜单布局', hint: 'Sidebar', icon: <PanelLeft size={14} />, onSelect: () => setLayout('sidebar') },
+        { id: 'lay-isl', label: '顶部悬浮岛布局', hint: 'Island', icon: <AppWindow size={14} />, onSelect: () => setLayout('island') },
+        { id: 'lay-top', label: '经典顶栏布局', hint: 'Topbar', icon: <PanelTop size={14} />, onSelect: () => setLayout('topbar') },
         {
           id: 'theme',
-          label: isDark ? '切换至钛金白卡浅色模式' : '切换至黑曜石深色模式',
+          label: isDark ? '切换浅色模式' : '切换深色模式',
           hint: 'Theme',
           icon: isDark ? <Sun size={14} /> : <Moon size={14} />,
           onSelect: () => {
