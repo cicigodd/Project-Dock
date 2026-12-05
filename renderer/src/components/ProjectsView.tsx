@@ -161,7 +161,8 @@ export const ProjectsView: React.FC<Props> = ({
           {addingGroup ? (
             <div className="dock-row" style={{ gap: 6 }}>
               <Input
-                style={{ width: 132 }}
+                allowClear
+                style={{ width: 148 }}
                 placeholder="新分组名"
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}

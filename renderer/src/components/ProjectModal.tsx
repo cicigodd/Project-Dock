@@ -420,6 +420,7 @@ export const ProjectModal: React.FC<Props> = ({
           <div className="dock-field">
             <span className="dock-field-label">项目名称</span>
             <Input
+              allowClear
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="如 my-shop"
@@ -430,6 +431,7 @@ export const ProjectModal: React.FC<Props> = ({
             {addingGroup ? (
               <div className="dock-row" style={{ gap: 6 }}>
                 <Input
+                  allowClear
                   style={{ flex: 1 }}
                   placeholder="新分组名"
                   value={newGroupName}
@@ -577,12 +579,13 @@ export const ProjectModal: React.FC<Props> = ({
               <div className="dock-form-grid">
                 <div className="dock-field">
                   <span className="dock-field-label">服务名称</span>
-                  <Input value={svc.name} onChange={(e) => updateService(idx, { name: e.target.value })} />
+                  <Input allowClear value={svc.name} onChange={(e) => updateService(idx, { name: e.target.value })} />
                 </div>
                 <div className="dock-field">
                   <span className="dock-field-label">{isNewSvc ? '服务目录' : '托管子目录'}</span>
                   <div className="dock-row">
                     <Input
+                      allowClear
                       mono
                       style={{ flex: 1 }}
                       value={svc.cwd}
@@ -603,6 +606,7 @@ export const ProjectModal: React.FC<Props> = ({
                   <div className="dock-field">
                     <span className="dock-field-label">预期端口</span>
                     <Input
+                      allowClear
                       mono
                       type="number"
                       min={1}
@@ -621,8 +625,9 @@ export const ProjectModal: React.FC<Props> = ({
                     <span className="dock-field-label">接口反代（可选）</span>
                     <div className="dock-row">
                       <Input
+                        allowClear
                         mono
-                        style={{ width: 92 }}
+                        style={{ width: 96 }}
                         placeholder="/api"
                         value={svc.proxyRules[0]?.prefix || ''}
                         onChange={(e) => {
@@ -635,6 +640,7 @@ export const ProjectModal: React.FC<Props> = ({
                         }}
                       />
                       <Input
+                        allowClear
                         mono
                         style={{ flex: 1 }}
                         placeholder="http://127.0.0.1:8000"
@@ -668,6 +674,7 @@ export const ProjectModal: React.FC<Props> = ({
                     <div className="dock-field">
                       <span className="dock-field-label">预期端口</span>
                       <Input
+                        allowClear
                         mono
                         type="number"
                         min={1}
@@ -687,6 +694,7 @@ export const ProjectModal: React.FC<Props> = ({
                   <div className="dock-field">
                     <span className="dock-field-label">启动命令</span>
                     <Input
+                      allowClear
                       mono
                       value={svc.command}
                       onChange={(e) => updateService(idx, { command: e.target.value })}
@@ -706,6 +714,7 @@ export const ProjectModal: React.FC<Props> = ({
                     <div className="dock-field">
                       <span className="dock-field-label">依赖安装命令</span>
                       <Input
+                        allowClear
                         mono
                         value={svc.installCommand}
                         onChange={(e) => updateService(idx, { installCommand: e.target.value })}
