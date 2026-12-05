@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FolderOpen, Sparkles, Plus, Trash2, Download } from 'lucide-react';
 import {
   Alert,
@@ -73,12 +73,44 @@ const PRESET_OPTIONS: { key: ProjectPreset; label: string }[] = [
   { key: 'fullstack', label: '前后端分离' }
 ];
 
+const FALLBACK_RUNTIME_VERSION: Record<RuntimeType, string> = {
+  node: '22.14.0',
+  python: '3.12.9',
+  java: '21',
+  maven: '3.9.16',
+  go: '1.24.0'
+};
+
 function pickDefaultRuntime(runtimes: RuntimeOverview | null, type: RuntimeType) {
   const installed = runtimes?.installed?.find((i) => i.type === type);
   if (installed) return [{ type, version: installed.version }];
   const grp = runtimes?.catalog?.find((g) => g.type === type);
   const rec = grp?.versions.find((v) => v.recommended) || grp?.versions[0];
-  return rec ? [{ type, version: rec.version }] : [];
+  return [{ type, version: rec?.version || FALLBACK_RUNTIME_VERSION[type] }];
+}
+
+function inferRuntimesFromCommand(command: string, runtimes: RuntimeOverview | null) {
+  const head = command
+    .trim()
+    .split(/\s+/)[0]
+    ?.replace(/^["']|["']$/g, '')
+    .split(/[\\/]/)
+    .pop()
+    ?.replace(/\.(exe|cmd|bat)$/i, '')
+    .toLowerCase();
+  if (!head) return null;
+  if (['node', 'npm', 'npx', 'pnpm', 'yarn', 'tsx', 'ts-node'].includes(head)) {
+    return pickDefaultRuntime(runtimes, 'node');
+  }
+  if (['python', 'python3', 'py', 'pip', 'uvicorn', 'gunicorn', 'flask', 'fastapi'].includes(head)) {
+    return pickDefaultRuntime(runtimes, 'python');
+  }
+  if (['java', 'javaw'].includes(head)) return pickDefaultRuntime(runtimes, 'java');
+  if (['mvn', 'mvnw'].includes(head)) {
+    return [...pickDefaultRuntime(runtimes, 'java'), ...pickDefaultRuntime(runtimes, 'maven')];
+  }
+  if (head === 'go') return pickDefaultRuntime(runtimes, 'go');
+  return null;
 }
 
 function buildPresetServices(preset: ProjectPreset, runtimes: RuntimeOverview | null): ServiceConfig[] {
@@ -201,9 +233,26 @@ export const ProjectModal: React.FC<Props> = ({
   const [detecting, setDetecting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [topologyHint, setTopologyHint] = useState<string>('');
-  const [missingRts, setMissingRts] = useState<{ type: string; version: string; key: string }[]>([]);
 
-  const installedSet = new Set((runtimes?.installed || []).map((i) => i.key));
+  const installedSet = useMemo(
+    () => new Set((runtimes?.installed || []).map((i) => i.key)),
+    [runtimes]
+  );
+  const missingRts = useMemo(() => {
+    if (!runtimes) return [];
+    const seen = new Set<string>();
+    const out: { type: string; version: string; key: string }[] = [];
+    for (const svc of form.services) {
+      for (const rt of svc.runtimes) {
+        const key = `${rt.type}@${rt.version}`;
+        if (!installedSet.has(key) && !seen.has(key)) {
+          seen.add(key);
+          out.push({ type: rt.type, version: rt.version, key });
+        }
+      }
+    }
+    return out;
+  }, [form.services, installedSet, runtimes]);
   const isNew = !initialProject;
 
   const applyPreset = (next: ProjectPreset) => {
@@ -216,11 +265,6 @@ export const ProjectModal: React.FC<Props> = ({
       return;
     }
     const presetServices = buildPresetServices(next, runtimes);
-    const missing = presetServices
-      .flatMap((s) => s.runtimes)
-      .map((r) => ({ ...r, key: `${r.type}@${r.version}` }))
-      .filter((r) => !installedSet.has(r.key));
-    setMissingRts(missing);
     setForm((prev) => ({
       ...prev,
       deployMode: 'managed',
@@ -245,7 +289,6 @@ export const ProjectModal: React.FC<Props> = ({
           ? `已识别为前后端分离（${res.draft.services.length} 服务）`
           : `已识别（${res.draft.services.length} 服务）`
       );
-      setMissingRts(res.missingRuntimes || []);
     } catch (err: any) {
       notify(err.message || '自动识别失败', true);
     } finally {
@@ -271,29 +314,14 @@ export const ProjectModal: React.FC<Props> = ({
   const updateService = (idx: number, patch: Partial<ServiceConfig>) => {
     setForm((prev) => {
       const services = [...prev.services];
-      services[idx] = { ...services[idx], ...patch };
-      return { ...prev, services };
-    });
-  };
-
-  const addRuntimeBinding = (svcIdx: number, type: RuntimeType, version: string) => {
-    if (!type || !version) return;
-    setForm((prev) => {
-      const services = [...prev.services];
-      const cur = services[svcIdx].runtimes.filter((r) => r.type !== type);
-      cur.push({ type, version });
-      services[svcIdx] = { ...services[svcIdx], runtimes: cur };
-      return { ...prev, services };
-    });
-  };
-
-  const removeRuntimeBinding = (svcIdx: number, type: RuntimeType) => {
-    setForm((prev) => {
-      const services = [...prev.services];
-      services[svcIdx] = {
-        ...services[svcIdx],
-        runtimes: services[svcIdx].runtimes.filter((r) => r.type !== type)
-      };
+      const next = { ...services[idx], ...patch };
+      if (patch.mode === 'static') {
+        next.runtimes = [];
+      } else if (patch.command !== undefined && next.mode === 'process') {
+        const inferred = inferRuntimesFromCommand(next.command, runtimes);
+        if (inferred) next.runtimes = inferred;
+      }
+      services[idx] = next;
       return { ...prev, services };
     });
   };
@@ -325,14 +353,6 @@ export const ProjectModal: React.FC<Props> = ({
       setSaving(false);
     }
   };
-
-  const runtimeSelectOptions = (runtimes?.catalog || []).map((grp) => ({
-    label: grp.label,
-    options: grp.versions.map((v) => ({
-      value: v.key,
-      label: `${grp.label} ${v.version} ${v.installed ? '[已安装]' : '[可下载]'}`
-    }))
-  }));
 
   return (
     <Modal
@@ -471,9 +491,20 @@ export const ProjectModal: React.FC<Props> = ({
         {form.services.map((svc, idx) => (
           <TitaniumCard key={idx} variant="recessed" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="dock-between">
-              <strong style={{ color: 'var(--vela-text)' }}>
-                服务 #{idx + 1} · {svc.name || svc.id}
-              </strong>
+              <div className="dock-row" style={{ gap: 8 }}>
+                <strong style={{ color: 'var(--vela-text)' }}>
+                  服务 #{idx + 1} · {svc.name || svc.id}
+                </strong>
+                {svc.runtimes.map((rt) => {
+                  const key = `${rt.type}@${rt.version}`;
+                  const ok = installedSet.has(key);
+                  return (
+                    <Badge key={key} tone={runtimes ? (ok ? 'success' : 'warn') : 'neutral'}>
+                      {key}
+                    </Badge>
+                  );
+                })}
+              </div>
               {form.services.length > 1 && (
                 <Button
                   variant="danger"
@@ -599,56 +630,6 @@ export const ProjectModal: React.FC<Props> = ({
                 </div>
               </div>
             )}
-
-            <div className="dock-field">
-              <span className="dock-field-label">隔离运行环境</span>
-              <div className="dock-row">
-                {svc.runtimes.map((rt) => {
-                  const key = `${rt.type}@${rt.version}`;
-                  const ok = installedSet.has(key);
-                  return (
-                    <Badge key={key} tone={ok ? 'success' : 'warn'}>
-                      {key} {ok ? '✓' : '未下载'}
-                      {!ok && (
-                        <button
-                          type="button"
-                          onClick={() => onInstallRuntime(rt.type, rt.version)}
-                          style={{
-                            border: 'none',
-                            background: 'var(--vela-ink-bg)',
-                            color: 'var(--vela-ink-fg)',
-                            borderRadius: 6,
-                            padding: '1px 6px',
-                            fontSize: 11,
-                            cursor: 'pointer',
-                            marginLeft: 4
-                          }}
-                        >
-                          下载
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => removeRuntimeBinding(idx, rt.type)}
-                        style={{ border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', padding: '0 2px' }}
-                      >
-                        ×
-                      </button>
-                    </Badge>
-                  );
-                })}
-                <Select
-                  style={{ width: 240 }}
-                  placeholder="+ 绑定独立运行环境..."
-                  value=""
-                  options={runtimeSelectOptions}
-                  onChange={(val: string) => {
-                    const [t, v] = String(val || '').split('@');
-                    if (t && v) addRuntimeBinding(idx, t as RuntimeType, v);
-                  }}
-                />
-              </div>
-            </div>
 
             <div className="dock-form-grid">
               <div className="dock-field">
