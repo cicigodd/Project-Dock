@@ -1,7 +1,7 @@
 {
   "name": "project-dock",
   "version": "1.0.0",
-  "description": "Project Dock (项目母座) - Local multi-runtime project manager, fullstack orchestrator, static reverse proxy & MCP server",
+  "description": "Project Dock - Local multi-runtime project manager, fullstack orchestrator, static reverse proxy & MCP server",
   "type": "module",
   "main": "electron/main.mjs",
   "author": "cicigodd",

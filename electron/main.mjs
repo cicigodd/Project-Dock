@@ -9,6 +9,11 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const ICON_PATH = path.join(ROOT_DIR, 'build', 'icon.png');
 const ICO_PATH = path.join(ROOT_DIR, 'build', 'icon.ico');
 
+app.setName('Project Dock');
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.cicigodd.projectdock');
+}
+
 // Single instance lock to avoid duplicate daemons & port conflicts
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {

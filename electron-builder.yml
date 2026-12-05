@@ -17,6 +17,7 @@ extraMetadata:
 asar: true
 asarUnpack:
   - bin/**/*
+afterPack: scripts/after-pack.cjs
 win:
   signAndEditExecutable: false
   target:
@@ -34,8 +35,8 @@ nsis:
   createStartMenuShortcut: true
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
-  shortcutName: "Project Dock (项目母座)"
-  uninstallDisplayName: "Project Dock (项目母座)"
+  shortcutName: "Project Dock"
+  uninstallDisplayName: "Project Dock"
   unicode: true
 portable:
   artifactName: "Project-Dock-Portable-${version}.${ext}"
