@@ -16,7 +16,6 @@ import {
 import {
   AppShell,
   type AppShellLayout,
-  Badge,
   type MagneticOption,
   SkeletonBlock,
   ThemeToggle,
@@ -226,28 +225,17 @@ const DockInner: React.FC = () => {
       compactBrand={<BrandLogo size={30} />}
       statusDot="live"
       statusText={`MCP :${settings?.port || 18080}`}
+      onStatusClick={() => setTab('mcp')}
+      statusTitle="点击查看 MCP 接入配置"
       navItems={navOptions}
       activeNav={tab}
       onNavChange={setTab}
       rightSlot={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {layout !== 'sidebar' && (
-            <Badge
-              tone="success"
-              liveDot
-              style={{ cursor: 'pointer' }}
-              onClick={() => setTab('mcp')}
-              title="点击查看 MCP 接入配置"
-            >
-              MCP :{settings?.port || 18080}
-            </Badge>
-          )}
-          <ThemeToggle
-            onChange={(next) => {
-              api.updateSettings({ theme: next }).then((r) => setSettings(r.settings)).catch(() => {});
-            }}
-          />
-        </div>
+        <ThemeToggle
+          onChange={(next) => {
+            api.updateSettings({ theme: next }).then((r) => setSettings(r.settings)).catch(() => {});
+          }}
+        />
       }
       actions={[
         { id: 'new', label: '导入 / 新建项目', hint: 'Project', icon: <Plus size={14} />, onSelect: () => setModalProject(null) },
