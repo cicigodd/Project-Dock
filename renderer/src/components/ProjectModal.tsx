@@ -81,6 +81,14 @@ const FALLBACK_RUNTIME_VERSION: Record<RuntimeType, string> = {
   go: '1.24.0'
 };
 
+const FALLBACK_RUNTIME_LABEL: Record<RuntimeType, string> = {
+  node: 'Node.js',
+  python: 'Python',
+  java: 'Java',
+  maven: 'Maven',
+  go: 'Go'
+};
+
 function pickDefaultRuntime(runtimes: RuntimeOverview | null, type: RuntimeType) {
   const installed = runtimes?.installed?.find((i) => i.type === type);
   if (installed) return [{ type, version: installed.version }];
@@ -326,6 +334,61 @@ export const ProjectModal: React.FC<Props> = ({
     });
   };
 
+  const handleRuntimeChange = (idx: number, val: string) => {
+    if (!val) {
+      updateService(idx, { runtimes: [] });
+      return;
+    }
+    const [type, version] = val.split('@');
+    if (!type || !version) return;
+    setForm((prev) => {
+      const services = [...prev.services];
+      const cur = services[idx].runtimes;
+      const hasSame = cur.some((r) => r.type === type);
+      const nextRuntimes = hasSame
+        ? cur.map((r) => (r.type === type ? { type: type as RuntimeType, version } : r))
+        : [{ type: type as RuntimeType, version }];
+      services[idx] = { ...services[idx], runtimes: nextRuntimes };
+      return { ...prev, services };
+    });
+  };
+
+  const runtimeSelectOptions = useMemo(() => {
+    const noneOpt = { value: '', label: '无需运行环境' };
+    const catalog = runtimes?.catalog || [];
+    if (catalog.length > 0) {
+      return [
+        noneOpt,
+        ...catalog.map((grp) => ({
+          label: grp.label,
+          options: grp.versions.map((v) => ({
+            value: v.key,
+            label: `${grp.label} ${v.version} ${v.installed ? '[已安装]' : '[可下载]'}`
+          }))
+        }))
+      ];
+    }
+    return [
+      noneOpt,
+      ...(Object.entries(FALLBACK_RUNTIME_VERSION) as [RuntimeType, string][]).map(([type, version]) => ({
+        value: `${type}@${version}`,
+        label: `${FALLBACK_RUNTIME_LABEL[type]} ${version}`
+      }))
+    ];
+  }, [runtimes]);
+
+  const knownRuntimeKeys = useMemo(() => {
+    const keys = new Set<string>(['']);
+    for (const entry of runtimeSelectOptions) {
+      if ('options' in entry) {
+        for (const opt of entry.options) keys.add(opt.value);
+      } else {
+        keys.add(entry.value);
+      }
+    }
+    return keys;
+  }, [runtimeSelectOptions]);
+
   const handleSave = async () => {
     if (!form.name.trim()) return notify('请填写项目名称', true);
     const chosenDir = (form.sourceDir || form.rootDir || '').trim();
@@ -491,20 +554,9 @@ export const ProjectModal: React.FC<Props> = ({
         {form.services.map((svc, idx) => (
           <TitaniumCard key={idx} variant="recessed" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="dock-between">
-              <div className="dock-row" style={{ gap: 8 }}>
-                <strong style={{ color: 'var(--vela-text)' }}>
-                  服务 #{idx + 1} · {svc.name || svc.id}
-                </strong>
-                {svc.runtimes.map((rt) => {
-                  const key = `${rt.type}@${rt.version}`;
-                  const ok = installedSet.has(key);
-                  return (
-                    <Badge key={key} tone={runtimes ? (ok ? 'success' : 'warn') : 'neutral'}>
-                      {key}
-                    </Badge>
-                  );
-                })}
-              </div>
+              <strong style={{ color: 'var(--vela-text)' }}>
+                服务 #{idx + 1} · {svc.name || svc.id}
+              </strong>
               {form.services.length > 1 && (
                 <Button
                   variant="danger"
@@ -654,6 +706,24 @@ export const ProjectModal: React.FC<Props> = ({
                   placeholder="例如 5173 / 8000"
                 />
               </div>
+              {svc.mode === 'process' && (() => {
+                const currentKey = svc.runtimes[0] ? `${svc.runtimes[0].type}@${svc.runtimes[0].version}` : '';
+                const opts =
+                  currentKey && !knownRuntimeKeys.has(currentKey)
+                    ? [{ value: currentKey, label: currentKey }, ...runtimeSelectOptions]
+                    : runtimeSelectOptions;
+                return (
+                  <div className="dock-field">
+                    <span className="dock-field-label">运行环境</span>
+                    <Select
+                      value={currentKey}
+                      onChange={(val) => handleRuntimeChange(idx, val)}
+                      options={opts}
+                      ariaLabel="选择运行环境"
+                    />
+                  </div>
+                );
+              })()}
               {form.services.length > 1 && (
                 <div className="dock-field">
                   <span className="dock-field-label">前置依赖</span>
