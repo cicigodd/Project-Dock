@@ -412,15 +412,6 @@ export const ProjectsView: React.FC<Props> = ({
                               <span className="dock-service-name" title={svc.name}>
                                 {svc.name}
                               </span>
-                              {svc.mode === 'static' ? (
-                                <span className="dock-rt-tag">静态托管</span>
-                              ) : (
-                                svc.runtimes.map((r) => (
-                                  <span key={`${r.type}@${r.version}`} className="dock-rt-tag">
-                                    {r.type}@{r.version}
-                                  </span>
-                                ))
-                              )}
                               {(st?.ports || []).map((p) => (
                                 <Tooltip key={p.port} title={`打开 ${p.url}`}>
                                   <button type="button" className="dock-port-pill" onClick={() => openUrl(p.url)}>
@@ -429,9 +420,22 @@ export const ProjectsView: React.FC<Props> = ({
                                 </Tooltip>
                               ))}
                             </div>
-                            {subLine && (
-                              <div className="dock-service-cmd" title={subLine}>
-                                {subLine}
+                            {(svc.mode === 'static' || svc.runtimes.length > 0 || subLine) && (
+                              <div className="dock-service-sub">
+                                {svc.mode === 'static' ? (
+                                  <span className="dock-rt-tag">静态托管</span>
+                                ) : (
+                                  svc.runtimes.map((r) => (
+                                    <span key={`${r.type}@${r.version}`} className="dock-rt-tag">
+                                      {r.type}@{r.version}
+                                    </span>
+                                  ))
+                                )}
+                                {subLine && (
+                                  <span className="dock-service-cmd" title={subLine}>
+                                    {subLine}
+                                  </span>
+                                )}
                               </div>
                             )}
                             {st?.lastError && (

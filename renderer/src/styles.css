@@ -115,7 +115,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding-left: 32px;
+  padding-left: 35px;
   min-width: 0;
 }
 
@@ -201,9 +201,15 @@ body {
 .dock-service-top {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  overflow: hidden;
+}
+
+.dock-service-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .dock-service-idx {
@@ -246,6 +252,8 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
 }
 
 .dock-service-err {
