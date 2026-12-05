@@ -200,8 +200,8 @@ export async function deployProjectToDock({
         const fileName = path.basename(copySource);
         await fs.copyFile(copySource, path.join(svcDeployDir, fileName));
       } else {
-        // Keep node_modules if user is importing an already-packaged Node bundle that has node_modules and didn't request fresh install
-        const keepNodeModules = !installDepsAfterDeploy && fsSync.existsSync(path.join(copySource, 'node_modules'));
+        // Keep node_modules if user is importing an already-packaged Node bundle that has node_modules and didn't request fresh install for this service
+        const keepNodeModules = !(installDepsAfterDeploy && svc.installCommand) && fsSync.existsSync(path.join(copySource, 'node_modules'));
         onLog?.(`[Deploy] 部署服务文件「${svc.name}」到母座隔离目录...\n`);
         await copyDirClean(copySource, svcDeployDir, { skipNodeModules: !keepNodeModules });
       }
