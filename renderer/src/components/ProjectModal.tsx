@@ -73,12 +73,12 @@ const PRESET_OPTIONS: { key: ProjectPreset; label: string }[] = [
   { key: 'fullstack', label: '前后端分离' }
 ];
 
-const FALLBACK_RUNTIME_VERSION: Record<RuntimeType, string> = {
-  node: '22.14.0',
-  python: '3.12.9',
-  java: '21',
-  maven: '3.9.16',
-  go: '1.24.0'
+const FALLBACK_RUNTIME_VERSIONS: Record<RuntimeType, string[]> = {
+  node: ['22.14.0', '20.18.3', '18.20.7'],
+  python: ['3.12.9', '3.11.11', '3.13.2', '3.10.16'],
+  java: ['21', '17', '11', '8'],
+  maven: ['3.9.16', '3.9.9'],
+  go: ['1.24.0', '1.23.6', '1.22.12']
 };
 
 const FALLBACK_RUNTIME_LABEL: Record<RuntimeType, string> = {
@@ -94,7 +94,7 @@ function pickDefaultRuntime(runtimes: RuntimeOverview | null, type: RuntimeType)
   if (installed) return [{ type, version: installed.version }];
   const grp = runtimes?.catalog?.find((g) => g.type === type);
   const rec = grp?.versions.find((v) => v.recommended) || grp?.versions[0];
-  return [{ type, version: rec?.version || FALLBACK_RUNTIME_VERSION[type] }];
+  return [{ type, version: rec?.version || FALLBACK_RUNTIME_VERSIONS[type][0] }];
 }
 
 function inferRuntimesFromCommand(command: string, runtimes: RuntimeOverview | null) {
@@ -262,6 +262,8 @@ export const ProjectModal: React.FC<Props> = ({
     return out;
   }, [form.services, installedSet, runtimes]);
   const isNew = !initialProject;
+  const lockedRuntimeType: RuntimeType | null =
+    isNew && (preset === 'node' || preset === 'python' || preset === 'java' || preset === 'go') ? preset : null;
 
   const applyPreset = (next: ProjectPreset) => {
     setPreset(next);
@@ -325,7 +327,7 @@ export const ProjectModal: React.FC<Props> = ({
       const next = { ...services[idx], ...patch };
       if (patch.mode === 'static') {
         next.runtimes = [];
-      } else if (patch.command !== undefined && next.mode === 'process') {
+      } else if (patch.command !== undefined && next.mode === 'process' && !lockedRuntimeType) {
         const inferred = inferRuntimesFromCommand(next.command, runtimes);
         if (inferred) next.runtimes = inferred;
       }
@@ -354,8 +356,24 @@ export const ProjectModal: React.FC<Props> = ({
   };
 
   const runtimeSelectOptions = useMemo(() => {
+    const allowNone = !lockedRuntimeType || lockedRuntimeType === 'go';
     const noneOpt = { value: '', label: '无需运行环境' };
     const catalog = runtimes?.catalog || [];
+
+    if (lockedRuntimeType) {
+      const grp = catalog.find((g) => g.type === lockedRuntimeType);
+      const versions = grp
+        ? grp.versions.map((v) => ({
+            value: v.key,
+            label: `${grp.label} ${v.version} ${v.installed ? '[已安装]' : '[可下载]'}`
+          }))
+        : FALLBACK_RUNTIME_VERSIONS[lockedRuntimeType].map((ver) => ({
+            value: `${lockedRuntimeType}@${ver}`,
+            label: `${FALLBACK_RUNTIME_LABEL[lockedRuntimeType]} ${ver}`
+          }));
+      return allowNone ? [noneOpt, ...versions] : versions;
+    }
+
     if (catalog.length > 0) {
       return [
         noneOpt,
@@ -370,12 +388,15 @@ export const ProjectModal: React.FC<Props> = ({
     }
     return [
       noneOpt,
-      ...(Object.entries(FALLBACK_RUNTIME_VERSION) as [RuntimeType, string][]).map(([type, version]) => ({
-        value: `${type}@${version}`,
-        label: `${FALLBACK_RUNTIME_LABEL[type]} ${version}`
+      ...(Object.entries(FALLBACK_RUNTIME_VERSIONS) as [RuntimeType, string[]][]).map(([type, vers]) => ({
+        label: FALLBACK_RUNTIME_LABEL[type],
+        options: vers.map((ver) => ({
+          value: `${type}@${ver}`,
+          label: `${FALLBACK_RUNTIME_LABEL[type]} ${ver}`
+        }))
       }))
     ];
-  }, [runtimes]);
+  }, [runtimes, lockedRuntimeType]);
 
   const knownRuntimeKeys = useMemo(() => {
     const keys = new Set<string>(['']);
