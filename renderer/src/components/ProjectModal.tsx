@@ -428,14 +428,13 @@ export const ProjectModal: React.FC<Props> = ({
               </div>
             ) : (
               <div className="dock-row" style={{ gap: 6 }}>
-                <div style={{ flex: 1 }}>
-                  <Select
-                    value={form.group || '默认分组'}
-                    onChange={(v) => setForm({ ...form, group: v })}
-                    options={groupSelectOptions}
-                    ariaLabel="选择分组"
-                  />
-                </div>
+                <Select
+                  style={{ flex: 1 }}
+                  value={form.group || '默认分组'}
+                  onChange={(v) => setForm({ ...form, group: v })}
+                  options={groupSelectOptions}
+                  ariaLabel="选择分组"
+                />
                 <Button variant="soft" icon={<Plus size={14} />} onClick={() => setAddingGroup(true)}>
                   新建
                 </Button>
