@@ -21,52 +21,60 @@ function pngChunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crcBuf]);
 }
 
+function roundedRectAlpha(x, y, x0, y0, w, h, r) {
+  const cx = Math.max(x0 + r - x, 0, x - (x0 + w - r));
+  const cy = Math.max(y0 + r - y, 0, y - (y0 + h - r));
+  const d = Math.hypot(cx, cy) - r;
+  return Math.max(0, Math.min(1, 0.5 - d));
+}
+
 function renderIconPng(size = 256) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
-  const r = size * 0.22;
+  const s = size / 40;
 
   for (let y = 0; y < size; y++) {
     const rowOff = y * (size * 4 + 1);
     raw[rowOff] = 0; // filter None
     for (let x = 0; x < size; x++) {
       const p = rowOff + 1 + x * 4;
-      // Rounded square mask
-      const dx = Math.max(r - x, 0, x - (size - 1 - r));
-      const dy = Math.max(r - y, 0, y - (size - 1 - r));
-      const dist = Math.hypot(dx, dy);
-      if (dist > r + 0.5) {
+      const px = x + 0.5;
+      const py = y + 0.5;
+      const mask = roundedRectAlpha(px, py, 0, 0, size, size, 11 * s);
+      if (mask <= 0) {
         raw[p] = raw[p + 1] = raw[p + 2] = raw[p + 3] = 0;
         continue;
       }
-      const alpha = dist > r - 0.5 ? Math.round((r + 0.5 - dist) * 255) : 255;
 
-      // Smooth blue -> emerald diagonal gradient
-      const t = (x + y) / (2 * size);
-      let R = Math.round(30 + t * (16 - 30));
-      let G = Math.round(96 + t * (185 - 96));
-      let B = Math.round(235 + t * (129 - 235));
+      // Obsidian Titanium vertical gradient (#23252C -> #09090B)
+      const t = py / size;
+      let R = 35 + t * (9 - 35);
+      let G = 37 + t * (9 - 37);
+      let B = 44 + t * (11 - 44);
 
-      // Draw 3 clean dock module bars + glowing status dots inside
-      const nx = x / size;
-      const ny = y / size;
-      const inBar1 = nx >= 0.22 && nx <= 0.78 && ny >= 0.24 && ny <= 0.36;
-      const inBar2 = nx >= 0.22 && nx <= 0.78 && ny >= 0.44 && ny <= 0.56;
-      const inBar3 = nx >= 0.22 && nx <= 0.78 && ny >= 0.64 && ny <= 0.76;
-      const inDot1 = Math.hypot(nx - 0.30, ny - 0.30) < 0.032;
-      const inDot2 = Math.hypot(nx - 0.30, ny - 0.50) < 0.032;
-      const inDot3 = Math.hypot(nx - 0.30, ny - 0.70) < 0.032;
+      // Subtle inner top-to-bottom specular rim
+      const inner = roundedRectAlpha(px, py, 1.5 * s, 1.5 * s, size - 3 * s, size - 3 * s, 9.5 * s);
+      const rim = Math.max(0, mask - inner) * (0.22 * (1 - t) + 0.04 * t);
+      R = R + (255 - R) * rim;
+      G = G + (255 - G) * rim;
+      B = B + (255 - B) * rim;
 
-      if (inBar1 || inBar2 || inBar3) {
-        R = 248; G = 250; B = 252;
-        if (inDot1) { R = 16; G = 185; B = 129; }
-        if (inDot2) { R = 59; G = 130; B = 246; }
-        if (inDot3) { R = 245; G = 158; B = 11; }
+      // Crisp geometric Bento modules + Dock bar (matching BrandLogo.tsx)
+      const fg = Math.max(
+        roundedRectAlpha(px, py, 9 * s, 9 * s, 10 * s, 14 * s, 3 * s),
+        roundedRectAlpha(px, py, 21 * s, 9 * s, 10 * s, 6 * s, 2.5 * s) * 0.92,
+        roundedRectAlpha(px, py, 21 * s, 17 * s, 10 * s, 6 * s, 2.5 * s) * 0.46,
+        roundedRectAlpha(px, py, 9 * s, 26.5 * s, 22 * s, 4.5 * s, 2.25 * s)
+      );
+      if (fg > 0) {
+        R = R + (255 - R) * fg;
+        G = G + (255 - G) * fg;
+        B = B + (255 - B) * fg;
       }
 
-      raw[p] = R;
-      raw[p + 1] = G;
-      raw[p + 2] = B;
-      raw[p + 3] = alpha;
+      raw[p] = Math.round(R);
+      raw[p + 1] = Math.round(G);
+      raw[p + 2] = Math.round(B);
+      raw[p + 3] = Math.round(mask * 255);
     }
   }
 

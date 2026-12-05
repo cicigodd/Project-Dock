@@ -43,7 +43,7 @@ function updateTrayMenu() {
   const runningServices = projects.reduce((acc, p) => acc + (p.runningServices || 0), 0);
   const runningProjects = projects.filter((p) => ['running', 'partial', 'starting'].includes(p.status)).length;
 
-  tray.setToolTip(`Project Dock (项目母座) — ${runningProjects} 个项目运行中 (${runningServices} 个服务)`);
+  tray.setToolTip(`Project Dock — ${runningProjects} 个项目运行中 (${runningServices} 个服务)`);
 
   const menu = Menu.buildFromTemplate([
     {
@@ -69,7 +69,7 @@ function updateTrayMenu() {
     },
     { type: 'separator' },
     {
-      label: '退出项目母座',
+      label: '退出 Project Dock',
       click: () => {
         isQuitting = true;
         app.quit();
@@ -97,7 +97,7 @@ function createMainWindow(startHidden = false) {
     minWidth: 1000,
     minHeight: 660,
     show: !startHidden,
-    title: 'Project Dock · 项目母座',
+    title: 'Project Dock',
     icon: getAppIcon(),
     backgroundColor: settings.theme === 'light' ? '#f6f7f9' : '#0d1117',
     autoHideMenuBar: true,

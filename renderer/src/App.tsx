@@ -259,17 +259,10 @@ const DockInner: React.FC = () => {
       maxWidth={1280}
       brand={
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, whiteSpace: 'nowrap' }}>
-          <BrandLogo size={32} />
-          <div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, lineHeight: 1.15 }}>
-              <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--vela-text)', letterSpacing: -0.3 }}>
-                Project Dock
-              </span>
-              <span style={{ fontWeight: 700, fontSize: 10, color: 'var(--vela-text-muted)', letterSpacing: '0.06em' }}>
-                母座
-              </span>
-            </div>
-          </div>
+          <BrandLogo size={30} />
+          <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--vela-text)', letterSpacing: -0.3 }}>
+            Project Dock
+          </span>
         </div>
       }
       compactBrand={<BrandLogo size={30} />}
